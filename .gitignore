@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# traços simulados (gerados por code/simulate.py)
+data/sim/
