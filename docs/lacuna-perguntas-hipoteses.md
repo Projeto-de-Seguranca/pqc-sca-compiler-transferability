@@ -38,9 +38,25 @@ Há também um caso concreto de que o compilador importa para PQC: em 2024, o cl
 - Número de traços até o sucesso, quando um traço não basta.
 - Resultado principal: matriz de transferência N×N (linha = configuração de treino, coluna = configuração de teste).
 
-## Escopo da primeira PoC
+## Escopo da PoC
 
-- Alvo: `poly_frommsg` do ML-KEM (Kyber), na versão de referência anterior ao patch de 2024.
-- Configurações: {gcc, clang} × {-O0, -O1, -O2, -O3, -Os}.
-- Traços **simulados** (emulação com Unicorn + modelo de vazamento por distância de Hamming dos registradores), porque a equipe ainda não tem hardware de medição. Ver `code/README.md`.
-- Ameaça à validade: traços simulados não têm o ruído, o desalinhamento nem os efeitos de microarquitetura de traços reais. Se houver acesso a ChipWhisperer, repetir no Cortex-M4.
+A equipe **não tem acesso a hardware de medição**. O estudo inteiro é feito com traços simulados, e essa é uma decisão de projeto, não uma etapa provisória.
+
+- **Alvo:** `poly_frommsg` do ML-KEM (Kyber), na versão de referência anterior ao patch de 2024.
+- **Plataforma principal:** ARM Cortex-M4 (Thumb-2), a mesma do pqm4 e dos trabalhos de Kuo e Durfors. O x86-64 entra como segunda plataforma, para ver se as conclusões dependem da arquitetura.
+- **Configurações:** {arm-none-eabi-gcc 14, clang 23} × {-O0, -O1, -O2, -O3, -Os}.
+- **Traços:** emulação do binário compilado (Unicorn). Cada instrução vira uma amostra, igual à distância de Hamming dos registradores mais o peso de Hamming dos dados no barramento de memória.
+- **Fatores de realismo controlados:** ruído gaussiano (σ), jitter (atraso aleatório no início do traço) e realinhamento.
+
+### Por que simulação é defensável
+
+- Modelos de vazamento em nível de instrução derivados do código executado são um método estabelecido. O ELMO (McCann, Oswald e Whitnall, USENIX Security 2017) mostrou que esses modelos reproduzem o vazamento medido em um Cortex-M0. Ferramentas como o Rainbow (Ledger Donjon) usam a mesma abordagem que esta PoC: emulação com Unicorn e distância/peso de Hamming.
+- A pergunta do projeto é sobre **mudanças no código gerado**. A simulação isola exatamente esse fator: o mesmo dispositivo, o mesmo ruído, e só o binário muda. Em hardware real, separar o efeito do compilador do efeito de outras variações exigiria muito mais controle.
+- Também dá para fazer o que hardware não permite em um semestre: 20 configurações, 20 000 traços cada, várias seeds e níveis de ruído controlados.
+
+### Ameaças à validade
+
+- O modelo de Hamming é uma aproximação. Não captura pipeline, efeitos entre instruções vizinhas nem acoplamento analógico, que em traços reais espalham o vazamento por vários ciclos.
+- Uma amostra por instrução é uma resolução idealizada. Traços reais têm várias amostras por ciclo e filtragem.
+- Por isso, os resultados devem ser lidos como **comparativos** (qual configuração transfere melhor para qual) e não como números absolutos de traços necessários em um dispositivo real.
+- Mitigações no estudo: ruído e jitter controlados, várias seeds e duas arquiteturas.
