@@ -224,3 +224,11 @@ __marimo__/
 
 # traços simulados (gerados por code/simulate.py)
 data/sim/
+
+# LaTeX
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.pdf
