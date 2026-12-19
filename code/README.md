@@ -36,8 +36,8 @@ uv run similarity.py --target frommsg --arch m4 ../data/results/frommsg/m4/matri
 - **Configurações:** {arm-none-eabi-gcc 14.2 ou gcc 16, clang 23} × {-O0, -O1, -O2, -O3, -Os}.
 - **Modelo de vazamento:** uma amostra por instrução, igual à distância de Hamming dos registradores antes/depois da instrução mais o peso de Hamming dos dados lidos ou escritos na memória.
 - **Janela:** as primeiras 400 instruções, que cobrem o processamento de `msg[0]` em todas as configurações.
-- **Ataque:** um MLP (200, 200) recupera `msg[0]` (256 classes) com um traço. Usa 16 000 traços de perfil e 4 000 de teste, nunca vistos no treino.
-- **Métricas:** guessing entropy (GE) é a posição média do byte correto no ranking: 0 recupera o byte e 127,5 é chute. Também a acurácia top-1. Média ± desvio entre 3 seeds (ruído, jitter e inicialização da rede).
+- **Ataque:** um MLP (200, 200), ou com `--model cnn` uma CNN 1D pequena (`cnn.py`, no estilo de Zaid et al.), recupera `msg[0]` (256 classes) com um traço. Usa 16 000 traços de perfil e 4 000 de teste, nunca vistos no treino.
+- **Métricas:** guessing entropy (GE) é a posição média do byte correto no ranking: 0 recupera o byte e 127,5 é chute. Empates (por exemplo, classes que não apareceram no treino) contam pelo posto médio. Também a acurácia top-1. Média ± desvio entre 3 seeds (ruído, jitter e inicialização da rede).
 
 ## Resultados
 
@@ -86,19 +86,36 @@ O modelo treina com as outras 9 configurações (16 000 traços no total) e atac
 - **Jitter** (atraso aleatório de 0 a 10 amostras) **melhora** a transferência entre famílias. Por exemplo, clang-O1 → gcc-O2 vai de 115 para 26. O jitter funciona como data augmentation e impede o modelo de decorar posições exatas.
 - **O realinhamento por correlação com o traço médio (`--align`) piorou o resultado** em relação ao jitter sem realinhar. Com código diferente entre configurações, não existe uma referência comum para alinhar. É um resultado negativo, mas útil para a PP3.
 
-### 5. Fine-tuning com poucos traços do alvo (PP3, `--mode finetune`, 1 seed)
+### 5. Fine-tuning com poucos traços do alvo (PP3, `--mode finetune`)
 
-| K traços do alvo | do zero só com K (GE médio) | perfil de outra config + fine-tuning (GE médio) | pares com GE < 10 após fine-tuning |
-|---|---|---|---|
-| 100 | 68,1 | 49,1 | 6% |
-| 500 | 111,4 | 17,4 | 48% |
-| 2000 | 5,3 | 0,6 | 100% |
+Partir do perfil de outra configuração e ajustar com K traços do alvo (20 épocas), comparado com treinar do zero só com esses K traços:
 
-Partir de um perfil de outra configuração e ajustar com algumas centenas de traços do alvo é muito melhor que treinar do zero com os mesmos traços. O atacante não precisa de um perfil completo por configuração, mas precisa de *alguns* traços rotulados do alvo.
+| alvo / modelo | K | do zero (GE médio) | fine-tuning (GE médio, 90 pares) | pares com GE < 10 |
+|---|---|---|---|---|
+| frommsg / MLP (3 seeds) | 100 | 126,3 | 48,8 | 6% |
+| | 500 | 112,1 | 17,4 | 49% |
+| | 2000 | 5,7 | 0,5 | 100% |
+| frommsg / CNN (1 seed) | 500 | 122,7 | 11,2 | 60% |
+| | 2000 | 1,6 | 0,2 | 100% |
+| tomsg / MLP (3 seeds) | 500 | 125,4 | 111,0 | 2% |
+| | 2000 | 58,3 | 98,5 | 3% |
+
+- No `frommsg`, algumas centenas de traços do alvo bastam. O atacante não precisa de um perfil completo por configuração.
+- No `tomsg`, o fine-tuning **falha** e, com K = 2000, fica pior que treinar do zero (transferência negativa). Ressalva: o fine-tuning usa 20 épocas fixas, enquanto o treino do zero vai até o early stopping.
+
+### 6. CNN no lugar do MLP (`--model cnn`)
+
+Os mesmos experimentos com a CNN (3 seeds) levam às mesmas conclusões:
+
+- **`frommsg`:** as mesmas famílias transferem e as outras não. Spearman(similaridade, GE) = −0,69 (−0,74 com jitter).
+- **`tomsg`:** ainda mais rígido que o MLP. Fora dos pares de código idêntico, o GE fica entre 123 e 130, e a CNN não aproveita nem a transferência parcial que o MLP conseguia. Spearman = −0,48.
+- **Leave-one-out:** o mesmo padrão. Funciona com uma gêmea no treino (GE ≤ 1) e falha em código único (clang-O0: 129, gcc-O0: 131, gcc-O3: 127).
+
+O pooling da CNN, que em tese dá invariância a deslocamento, não resolve a mudança de código. O problema não é desalinhamento, é que a sequência de operações muda.
 
 ## Limites conhecidos
 
 - Os traços são simulados (ver ameaças à validade no documento da #8). Os resultados valem como **comparação entre configurações**, não como número absoluto de traços em hardware.
-- O MLP é simples. Os trabalhos da área usam CNN, e o efeito da arquitetura do modelo ainda não foi testado.
-- O fine-tuning e o `tomsg` com jitter têm uma seed só. Os resultados com 3 seeds são as matrizes e o leave-one-out.
-- O treino do zero com K = 500 sai pior que com K = 100. Isso provavelmente vem do early stopping com 256 classes e poucos dados, e não muda a comparação, mas vale revisar.
+- O fine-tuning da CNN tem uma seed só. Todo o resto tem 3.
+- A CNN é pequena e não foi otimizada (sem busca de hiperparâmetros).
+- A anomalia "do zero com K = 500 pior que K = 100" era um artefato da métrica (empates entre classes ausentes no treino) e já foi corrigida.

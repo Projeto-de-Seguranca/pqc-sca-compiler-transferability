@@ -7,5 +7,15 @@ dependencies = [
     "numpy>=2.5.5",
     "pyelftools>=0.33",
     "scikit-learn>=1.10.0",
+    "torch>=2.16.0",
     "unicorn>=2.1.4",
 ]
+
+# PyTorch só CPU (a máquina não tem GPU), evita baixar os pacotes CUDA
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }

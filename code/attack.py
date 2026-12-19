@@ -14,9 +14,11 @@ Realismo (aplicado a treino e teste, com sorteios independentes):
   --sigma  ruído gaussiano      --jitter J  atraso aleatório de 0..J amostras no início
   --align  realinha cada traço pela correlação com o traço médio do treino (PP3)
 
-Uso: uv run attack.py [--target frommsg] [--arch m4] [--mode matrix] [--sigma 1] [--jitter 0] [--align]
+Modelo: --model mlp (padrão, MLP do sklearn) ou cnn (CNN 1D em PyTorch, cnn.py).
+
+Uso: uv run attack.py [--target frommsg] [--arch m4] [--mode matrix] [--model mlp] [--sigma 1] [--jitter 0] [--align]
                       [--seeds 1] [--k 100,500,2000]
-Grava data/results/<alvo>/<arch>/<mode>_s<sigma>_j<jitter>[_align].csv
+Grava data/results/<alvo>/<arch>/<mode>_s<sigma>_j<jitter>[_align][_cnn].csv
 """
 import argparse
 import copy
@@ -29,6 +31,7 @@ from sklearn.preprocessing import StandardScaler
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 N_TRAIN = 16000  # o resto (4000) é sempre teste, nunca visto no treino
+MODEL = "mlp"  # definido por --model em main()
 
 
 def load(rel, sigma, jitter, seed):
@@ -65,13 +68,18 @@ def align(x, ref, max_lag):
 def fit(x, y, seed, model=None, scaler=None, epochs=None):
     if model is None:
         scaler = StandardScaler().fit(x)
-        model = MLPClassifier(hidden_layer_sizes=(200, 200), early_stopping=True,
-                              max_iter=200, random_state=seed)
+        if MODEL == "cnn":
+            from cnn import CNN  # importa o torch só quando precisa
+            model = CNN(seed=seed)
+        else:
+            model = MLPClassifier(hidden_layer_sizes=(200, 200), early_stopping=True,
+                                  max_iter=200, random_state=seed)
         model.fit(scaler.transform(x), y)
     else:  # fine-tuning: continua o treino do modelo já ajustado
-        model.early_stopping = False  # partial_fit não aceita early stopping
-        if model.best_loss_ is None:  # o fit com early stopping deixa None; partial_fit precisa de um número
-            model.best_loss_ = np.inf
+        if isinstance(model, MLPClassifier):
+            model.early_stopping = False  # partial_fit não aceita early stopping
+            if model.best_loss_ is None:  # o fit com early stopping deixa None; partial_fit precisa de um número
+                model.best_loss_ = np.inf
         for _ in range(epochs):
             model.partial_fit(scaler.transform(x), y)
     return model, scaler
@@ -82,8 +90,9 @@ def scores(model, scaler, x, y):
     full = np.zeros((len(x), 256))
     full[:, model.classes_] = proba  # classes ausentes no treino ficam com prob. 0
     true = full[np.arange(len(y)), y]
-    rank = (full > true[:, None]).sum(axis=1)
-    return float((rank == 0).mean()), float(rank.mean())
+    # empates (ex.: classes que não apareceram no treino, todas com prob. 0) contam pelo posto médio
+    rank = (full > true[:, None]).sum(axis=1) + ((full == true[:, None]).sum(axis=1) - 1) / 2
+    return float((full.argmax(axis=1) == y).mean()), float(rank.mean())
 
 
 def prep(sets, names, args):
@@ -143,6 +152,7 @@ def main():
     ap.add_argument("--target", choices=["frommsg", "tomsg"], default="frommsg")
     ap.add_argument("--arch", choices=["m4", "x86"], default="m4")
     ap.add_argument("--mode", choices=list(MODES), default="matrix")
+    ap.add_argument("--model", choices=["mlp", "cnn"], default="mlp")
     ap.add_argument("--sigma", type=float, default=1.0)
     ap.add_argument("--jitter", type=int, default=0)
     ap.add_argument("--align", action="store_true")
@@ -150,6 +160,8 @@ def main():
     ap.add_argument("--k", type=lambda s: [int(v) for v in s.split(",")], default=[100, 500, 2000])
     ap.add_argument("--epochs", type=int, default=20, help="épocas de fine-tuning")
     args = ap.parse_args()
+    global MODEL
+    MODEL = args.model
 
     rows = []
     for seed in range(args.seeds):
@@ -163,7 +175,8 @@ def main():
             print(" ".join(f"{k}={v:.3f}" if isinstance(v, float) else f"{k}={v}"
                            for k, v in r.items()), flush=True)
 
-    tag = f"{args.mode}_s{args.sigma:g}_j{args.jitter}" + ("_align" if args.align else "")
+    tag = (f"{args.mode}_s{args.sigma:g}_j{args.jitter}" + ("_align" if args.align else "")
+           + ("_cnn" if args.model == "cnn" else ""))
     out = DATA / "results" / rel / f"{tag}.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="") as f:
