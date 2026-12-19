@@ -1,0 +1,115 @@
+"""Similaridade entre os binários e sua relação com a transferência (H1).
+
+Para cada binário, emula uma vez e pega os mnemônicos das primeiras N instruções
+executadas (a mesma janela que vira o traço). A similaridade entre dois binários é
+a razão do difflib.SequenceMatcher entre essas sequências (1 = iguais).
+Depois correlaciona (Spearman) a similaridade com o GE da matriz de transferência,
+nos pares fora da diagonal.
+
+Uso: uv run similarity.py --target frommsg --arch m4 data/results/frommsg/m4/matrix_s1_j0.csv
+Grava similarity_<matriz>.csv ao lado da matriz
+"""
+import argparse
+import csv
+import re
+import subprocess
+from difflib import SequenceMatcher
+from glob import glob
+from pathlib import Path
+
+import numpy as np
+from unicorn import UC_HOOK_CODE
+
+import simulate
+from report import summarize
+
+ROOT = Path(__file__).resolve().parent
+OPERANDS = False
+OBJDUMP = {"x86": "objdump",
+           "m4": (glob(str(Path.home() / ".local/opt/armgcc/*/bin/arm-none-eabi-objdump")) or
+                  ["arm-none-eabi-objdump"])[0]}
+
+
+def mnemonics(arch, elf):
+    """{endereço: mnemônico}, sem sufixos de largura do Thumb (.w/.n)."""
+    out = subprocess.run([OBJDUMP[arch], "-d", str(elf)],
+                         capture_output=True, text=True, check=True).stdout
+    table = {}
+    for line in out.splitlines():
+        parts = line.split("\t")  # "  endereço:\tbytes\tmnemônico operandos"
+        if len(parts) >= 3 and parts[0].strip().endswith(":") and parts[2].strip():
+            addr = int(parts[0].strip()[:-1], 16)
+            mnem, _, ops = parts[2].partition(" ")
+            mnem = re.sub(r"\.(w|n)$", "", mnem)
+            # com --operands, entram os registradores e imediatos (sem endereços e comentários)
+            ops = re.sub(r"[;@#<].*|0x[0-9a-f]+", "", ops).replace(" ", "") if OPERANDS else ""
+            table[addr] = f"{mnem} {ops}".strip()
+    return table
+
+
+def executed(arch, target, elf, n):
+    table = mnemonics(arch, elf)
+    uc, regs, prepare, start = simulate.make_emulator(elf)
+    seq = []
+
+    def hook(uc, addr, _size, _):
+        seq.append(table[addr])
+        if len(seq) == n:
+            uc.emu_stop()
+
+    uc.hook_add(UC_HOOK_CODE, hook)
+    in_addr, out_addr, _, make_inputs, _ = simulate.TARGETS[target]
+    msg = np.arange(0, 64, 2, dtype=np.uint8)[None]
+    uc.mem_write(in_addr, make_inputs(msg, np.random.default_rng(0))[0].tobytes())
+    prepare(out_addr, in_addr)
+    uc.emu_start(start, simulate.RET)
+    return seq
+
+
+def spearman(a, b):
+    ra, rb = np.argsort(np.argsort(a)), np.argsort(np.argsort(b))
+    return float(np.corrcoef(ra, rb)[0, 1])
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--target", choices=list(simulate.TARGETS), default="frommsg")
+    ap.add_argument("--arch", choices=["m4", "x86"], default="m4")
+    ap.add_argument("--samples", type=int, default=400)
+    ap.add_argument("--operands", action="store_true", help="compara também os operandos")
+    ap.add_argument("matrix_csv")
+    args = ap.parse_args()
+    global OPERANDS
+    OPERANDS = args.operands
+
+    elfs = sorted((ROOT / "build" / args.target / args.arch).glob("*.elf"))
+    seqs = {e.stem: executed(args.arch, args.target, e, args.samples) for e in elfs}
+    stats = summarize(args.matrix_csv)
+    rows = []
+    for a in seqs:
+        for b in seqs:
+            if a != b:
+                sim = SequenceMatcher(None, seqs[a], seqs[b], autojunk=False).ratio()
+                rows.append({"train": a, "test": b, "similarity": round(sim, 4),
+                             "ge": round(stats[a, b, 0][0], 2)})
+
+    suffix = "_ops" if args.operands else ""
+    out = Path(args.matrix_csv).with_name(f"similarity{suffix}_{Path(args.matrix_csv).stem}.csv")
+    with open(out, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+    sim = np.array([r["similarity"] for r in rows])
+    ge = np.array([r["ge"] for r in rows])
+    print(f"Spearman(similaridade, GE) = {spearman(sim, ge):.3f}  (n = {len(rows)} pares)")
+    for lo, hi in [(0.0, 0.5), (0.5, 0.8), (0.8, 0.95), (0.95, 1.01)]:
+        sel = (sim >= lo) & (sim < hi)
+        if sel.any():
+            print(f"  similaridade [{lo:.2f}, {min(hi, 1):.2f}): {sel.sum():3d} pares, "
+                  f"GE médio {ge[sel].mean():6.1f}, GE < 10 em {(ge[sel] < 10).mean():.0%}")
+    print(f"salvo em {out}")
+
+
+if __name__ == "__main__":
+    main()

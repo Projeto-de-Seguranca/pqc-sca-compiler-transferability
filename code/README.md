@@ -1,55 +1,104 @@
 # PoC: transferência de DL-SCA entre compiladores (traços simulados)
 
-Primeira versão da PoC das issues #11 e #12. Ainda não usa hardware: os traços vêm da emulação do binário.
+PoC das issues #11 e #12. A equipe não tem hardware de medição, então os traços vêm da emulação do binário compilado. A justificativa e as ameaças à validade estão em `docs/lacuna-perguntas-hipoteses.md`.
 
 ```mermaid
 flowchart LR
-  A[src/poly_frommsg.c] -->|make: gcc/clang × O0..Os| B[build/*.elf]
-  B -->|simulate.py: Unicorn + distância de Hamming| C[data/sim/*.npz]
-  C -->|attack.py: MLP por configuração| D[data/results/transfer_*.csv]
+  S[src/poly_*.c] -->|make: gcc/clang × O0..Os × M4/x86| B[build/alvo/arch/*.elf]
+  B -->|simulate.py: Unicorn + modelo de Hamming| T[data/sim/alvo/arch/*.npz]
+  T -->|attack.py: MLP, ruído, jitter| R[data/results/alvo/arch/*.csv]
+  R -->|report.py| H[tabelas e heatmaps]
+  B -->|similarity.py: instruções executadas| R
 ```
 
 ## Como rodar
 
-Requisitos: `gcc`, `clang`, `make` e [uv](https://docs.astral.sh/uv/).
+Requisitos: `gcc`, `clang`, `make`, [uv](https://docs.astral.sh/uv/) e o [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) (`arm-none-eabi`). O Makefile procura o toolchain em `~/.local/opt/armgcc/*/bin/`; para outro lugar, passe `make ARMGCC=/caminho/bin/`. Não precisa de sudo: é só extrair o `.tar.xz`.
 
 ```sh
 cd code
-make                          # 10 binários em build/
-uv run simulate.py            # 20 000 traços por binário (~5 min em 16 núcleos)
-uv run attack.py --sigma 1    # matriz de transferência
+make                                                         # 40 binários: 2 alvos × 2 arch × 2 compiladores × 5 flags
+uv run simulate.py --target frommsg --arch m4                # 20 000 traços por binário (~1 min em 16 núcleos)
+uv run attack.py --target frommsg --arch m4 --seeds 3        # matriz de transferência 10×10
+uv run attack.py --target frommsg --arch m4 --mode loo       # treino misturado (H3)
+uv run attack.py --target frommsg --arch m4 --mode finetune  # fine-tuning com K traços (PP3)
+uv run attack.py ... --sigma 2 --jitter 10 [--align]         # mais ruído, desalinhamento, realinhamento
+uv run report.py ../data/results/frommsg/m4/matrix_s1_j0.csv # tabela média ± desvio e heatmap PNG
+uv run similarity.py --target frommsg --arch m4 ../data/results/frommsg/m4/matrix_s1_j0.csv
 ```
 
-## Decisões e limites
+## Desenho
 
-- **Alvo:** `poly_frommsg` da referência do Kyber, na versão anterior ao patch `cmov_int16` de 2024. O código gerado muda muito com a flag: o clang -O2 e o gcc -O3 vetorizam com SSE, o -O0 não.
-- **Arquitetura:** x86-64, porque é o que compila com gcc e clang nesta máquina. O passo natural é o Cortex-M4 (pqm4), que pede o `arm-none-eabi-gcc` e o modo ARM do Unicorn.
-- **Modelo de vazamento:** uma amostra por instrução, igual à distância de Hamming entre os registradores (16 GPRs + 16 XMM) antes e depois dela. Sem efeitos de pipeline nem de memória.
-- **Janela:** as primeiras 400 instruções, que cobrem o processamento de `msg[0]` em todas as configurações. Os traços não são realinhados: o desalinhamento entre binários faz parte do que se quer medir (PP3).
-- **Ruído:** gaussiano, adicionado em `attack.py` (`--sigma`), para variar o SNR sem simular de novo.
-- **Alvo do ataque:** o byte `msg[0]` (256 classes), com um traço por ataque.
+- **Alvos** (`src/`), ambos da referência do Kyber, nas versões anteriores às correções de 2024:
+  - `poly_frommsg`: codifica a mensagem. É a versão afetada pelo "clangover".
+  - `poly_tomsg`: decodifica a mensagem. Usa a divisão por q do KyberSlash. No M4, o gcc-Os gera `udiv` e as outras configurações geram multiplicação por constante.
+- **Plataformas:** Cortex-M4 (Thumb-2, a principal) e x86-64 (com SSE, para comparar).
+- **Configurações:** {arm-none-eabi-gcc 14.2 ou gcc 16, clang 23} × {-O0, -O1, -O2, -O3, -Os}.
+- **Modelo de vazamento:** uma amostra por instrução, igual à distância de Hamming dos registradores antes/depois da instrução mais o peso de Hamming dos dados lidos ou escritos na memória.
+- **Janela:** as primeiras 400 instruções, que cobrem o processamento de `msg[0]` em todas as configurações.
+- **Ataque:** um MLP (200, 200) recupera `msg[0]` (256 classes) com um traço. Usa 16 000 traços de perfil e 4 000 de teste, nunca vistos no treino.
+- **Métricas:** guessing entropy (GE) é a posição média do byte correto no ranking: 0 recupera o byte e 127,5 é chute. Também a acurácia top-1. Média ± desvio entre 3 seeds (ruído, jitter e inicialização da rede).
 
-## Primeiro resultado (σ = 1, 16 000 traços de treino, 4 000 de teste)
+## Resultados
 
-Matriz completa em `data/results/transfer_sigma1.csv`. Guessing entropy: 0 recupera o byte, ~127,5 é chute.
+Todos os CSVs e heatmaps estão em `data/results/<alvo>/<arch>/`. Os números abaixo são a média de 3 seeds com σ = 1, salvo indicação.
 
-- **Na mesma configuração**, o ataque recupera `msg[0]` com um traço em todas as configurações escalares (GE ≈ 0, acurácia > 99%).
-- **Entre configurações escalares** (O0, O1, Os, gcc-O2), a transferência quebra: GE de 100 a 135, nível de chute. Isso vale tanto mudando a flag quanto mudando o compilador (apoia PP1 e PP2).
-- **clang-O2 e clang-O3** geram código praticamente igual, e o modelo de um funciona no outro (GE ≈ 2), o que é coerente com H1.
-- **Código vetorizado** é bem mais difícil mesmo na própria configuração: clang-O2/O3 com GE ≈ 2 (acurácia ~40%) e gcc-O3 com GE ≈ 76. Os registradores XMM juntam os bits de vários coeficientes em uma só amostra.
-- Alguns pares cruzados ficam entre 15 e 50 (transferência parcial). Ainda não foi investigado por quê.
+### 1. A transferência quebra entre "famílias" de código (PP1, PP2)
 
-### Mais ruído (σ = 2 e 4)
+![frommsg M4](../data/results/frommsg/m4/matrix_s1_j0.png)
 
-`data/results/transfer_sigma{2,4}.csv`. O desempenho na própria configuração cai, primeiro nas configurações com menos instruções vazando o byte (clang-O1/Os em σ = 4: GE ≈ 18), e o padrão de transferência continua o mesmo. Uma exceção: **gcc-O1 → gcc-Os** passa a transferir com mais ruído (GE 47 em σ = 1, ≈ 13 em σ = 2 e 4). O ruído parece funcionar como regularização. Vale investigar.
+- **`frommsg` no M4:** na própria configuração, todas chegam a GE ≈ 0. Fora dela, a transferência só funciona dentro de grupos que geram código quase igual:
+  - {gcc-O1, gcc-O2, gcc-Os}: GE 0,5 a 6;
+  - {clang-O1, clang-Os}: idênticos;
+  - {clang-O2, clang-O3}: idênticos.
+  - Entre grupos, o GE fica de 60 a 133. Trocar a flag no mesmo compilador quebra tanto quanto trocar de compilador.
+- **`tomsg` no M4** é mais severo: só os pares de código idêntico transferem. O **gcc-Os, único com `udiv`, não é atacado por nenhum perfil de outra configuração** (GE 105 a 128).
+- **x86:** o mesmo padrão, mas com muito mais variância. O código vetorizado com SSE (clang-O2/O3) é atacado em parte (GE 20 a 60) por quase qualquer perfil, porque o registrador XMM junta os 8 bits e vaza o peso de Hamming do byte de forma "genérica".
 
-### Treino misturado, leave-one-out (H3, `--loo`)
+### 2. A similaridade do código executado explica a transferência (H1)
 
-`data/results/loo_sigma1.csv`. Para cada configuração, o modelo treina com as outras 9 (16 000 traços no total) e ataca a configuração deixada de fora.
+`similarity.py` compara os mnemônicos das 400 instruções executadas de cada par de binários (razão do `difflib`) e correlaciona com o GE.
 
-- As escalares que não têm "gêmea" continuam no nível de chute: clang-O0/O1/Os com GE ≈ 120 e gcc-O0 com 137. **Só misturar não basta**, o que contraria H3 nesta configuração.
-- Há ganho parcial em gcc-O1 (57), gcc-O2 (84) e gcc-Os (95), que têm código parecido entre si.
-- gcc-O3 sai melhor no leave-one-out (27) do que com o próprio perfil (76). Isso sugere que o problema do gcc-O3 é falta de dados/modelo, não falta de vazamento.
-- clang-O2/O3 (≈ 21) não contam, porque a gêmea está no treino.
+| alvo / arch / condição | Spearman(similaridade, GE) | pares com similaridade ≥ 0,8 e GE < 10 |
+|---|---|---|
+| frommsg / M4 / σ 1 | −0,65 | 6 de 6 |
+| frommsg / M4 / σ 1, jitter 10 | −0,71 | 6 de 6 |
+| frommsg / M4 / σ 2 | −0,68 | 6 de 6 |
+| frommsg / M4 / σ 4 | −0,63 | 6 de 6 |
+| tomsg / M4 / σ 1 | −0,17 | 2 de 5 |
+| frommsg / x86 / σ 1 | +0,41 (com operandos: +0,13) | 2 de 6 |
 
-Ainda falta: realinhamento dos traços (PP3), fine-tuning com poucos traços da configuração alvo, e repetir com seeds diferentes para ter barras de erro. Todos os números acima vêm de uma única seed.
+- No M4, a H1 se confirma para o `frommsg`.
+- No `tomsg`, só vale a forma forte: código praticamente idêntico.
+- No x86, a métrica não explica a transferência, e o efeito do SIMD acima domina.
+
+### 3. Treinar com várias configurações misturadas (H3, `--mode loo`)
+
+O modelo treina com as outras 9 configurações (16 000 traços no total) e ataca a que ficou de fora.
+
+- **`frommsg` no M4:** funciona quando a configuração tem uma "gêmea" no treino (clang-O1/Os/O2/O3, gcc-O2/Os: GE ≤ 1,4; gcc-O1: 30). Falha nas que não têm (clang-O0: 134, gcc-O0: 125, gcc-O3: 132).
+- **`tomsg` no M4:** GE de 27 a 127, ou seja, ganho parcial no máximo.
+- **Conclusão:** misturar configurações não generaliza para código *novo*. Só cobre código que já estava no treino. A H3, como formulada, não se confirma.
+
+### 4. Ruído e desalinhamento
+
+- **Mais ruído** (σ = 2, 4) degrada principalmente as configurações vetorizadas e deixa o padrão de famílias igual.
+- **Jitter** (atraso aleatório de 0 a 10 amostras) **melhora** a transferência entre famílias. Por exemplo, clang-O1 → gcc-O2 vai de 115 para 26. O jitter funciona como data augmentation e impede o modelo de decorar posições exatas.
+- **O realinhamento por correlação com o traço médio (`--align`) piorou o resultado** em relação ao jitter sem realinhar. Com código diferente entre configurações, não existe uma referência comum para alinhar. É um resultado negativo, mas útil para a PP3.
+
+### 5. Fine-tuning com poucos traços do alvo (PP3, `--mode finetune`, 1 seed)
+
+| K traços do alvo | do zero só com K (GE médio) | perfil de outra config + fine-tuning (GE médio) | pares com GE < 10 após fine-tuning |
+|---|---|---|---|
+| 100 | 68,1 | 49,1 | 6% |
+| 500 | 111,4 | 17,4 | 48% |
+| 2000 | 5,3 | 0,6 | 100% |
+
+Partir de um perfil de outra configuração e ajustar com algumas centenas de traços do alvo é muito melhor que treinar do zero com os mesmos traços. O atacante não precisa de um perfil completo por configuração, mas precisa de *alguns* traços rotulados do alvo.
+
+## Limites conhecidos
+
+- Os traços são simulados (ver ameaças à validade no documento da #8). Os resultados valem como **comparação entre configurações**, não como número absoluto de traços em hardware.
+- O MLP é simples. Os trabalhos da área usam CNN, e o efeito da arquitetura do modelo ainda não foi testado.
+- O fine-tuning e o `tomsg` com jitter têm uma seed só. Os resultados com 3 seeds são as matrizes e o leave-one-out.
+- O treino do zero com K = 500 sai pior que com K = 100. Isso provavelmente vem do early stopping com 256 classes e poucos dados, e não muda a comparação, mas vale revisar.
