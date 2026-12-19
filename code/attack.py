@@ -5,8 +5,11 @@ Métricas por par (treino A, teste B):
   acc: acurácia top-1
   ge:  guessing entropy, posição média do byte correto no ranking (0 = melhor, ~127.5 = chute)
 
-Uso: uv run attack.py [--sigma 1.0] [--train 16000]
-Lê data/sim/*.npz e grava data/results/transfer_sigma<sigma>.csv
+Com --loo (H3): para cada configuração B, treina com as outras 9 misturadas
+e ataca B, que o modelo nunca viu.
+
+Uso: uv run attack.py [--sigma 1.0] [--train 16000] [--loo]
+Lê data/sim/*.npz e grava data/results/{transfer,loo}_sigma<sigma>.csv
 """
 import argparse
 import csv
@@ -40,22 +43,53 @@ def scores(model, scaler, x, y):
     return float((rank == 0).mean()), float(rank.mean())
 
 
+def fit(x, y, seed):
+    scaler = StandardScaler().fit(x)
+    model = MLPClassifier(hidden_layer_sizes=(200, 200), early_stopping=True,
+                          max_iter=200, random_state=seed)
+    model.fit(scaler.transform(x), y)
+    return model, scaler
+
+
+def leave_one_out(sets, args):
+    # mesmo total de traços de treino do modo normal, dividido entre as outras configurações
+    names = list(sets)
+    per = args.train // (len(names) - 1)
+    rows = []
+    for b in names:
+        others = [a for a in names if a != b]
+        x = np.concatenate([sets[a][0][:per] for a in others])
+        y = np.concatenate([sets[a][1][:per] for a in others])
+        model, scaler = fit(x, y, args.seed)
+        xb, yb = sets[b]
+        acc, ge = scores(model, scaler, xb[args.train:], yb[args.train:])
+        rows.append({"test": b, "acc": acc, "ge": ge})
+        print(f"sem {b}: acc={acc:.3f} ge={ge:.1f}", flush=True)
+    out = DATA / "results" / f"loo_sigma{args.sigma:g}.csv"
+    out.parent.mkdir(exist_ok=True)
+    with open(out, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["test", "acc", "ge"])
+        w.writeheader()
+        w.writerows(rows)
+    print(f"salvo em {out}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sigma", type=float, default=1.0)
     ap.add_argument("--train", type=int, default=16000)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--loo", action="store_true", help="leave-one-out: treina com as outras configurações")
     args = ap.parse_args()
 
     sets = load(args.sigma, args.seed)
     names = list(sets)
+    if args.loo:
+        return leave_one_out(sets, args)
     rows = []
     for a in names:
         x, y = sets[a]
-        scaler = StandardScaler().fit(x[: args.train])
-        model = MLPClassifier(hidden_layer_sizes=(200, 200), early_stopping=True,
-                              max_iter=200, random_state=args.seed)
-        model.fit(scaler.transform(x[: args.train]), y[: args.train])
+        model, scaler = fit(x[: args.train], y[: args.train], args.seed)
         for b in names:
             xb, yb = sets[b]
             # o teste sempre usa os traços que nenhum perfil viu

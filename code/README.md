@@ -39,4 +39,17 @@ Matriz completa em `data/results/transfer_sigma1.csv`. Guessing entropy: 0 recup
 - **Código vetorizado** é bem mais difícil mesmo na própria configuração: clang-O2/O3 com GE ≈ 2 (acurácia ~40%) e gcc-O3 com GE ≈ 76. Os registradores XMM juntam os bits de vários coeficientes em uma só amostra.
 - Alguns pares cruzados ficam entre 15 e 50 (transferência parcial). Ainda não foi investigado por quê.
 
-Ainda falta: variar σ, testar realinhamento e treino com configurações misturadas (PP3, H3), e repetir com seeds diferentes para ter barras de erro.
+### Mais ruído (σ = 2 e 4)
+
+`data/results/transfer_sigma{2,4}.csv`. O desempenho na própria configuração cai, primeiro nas configurações com menos instruções vazando o byte (clang-O1/Os em σ = 4: GE ≈ 18), e o padrão de transferência continua o mesmo. Uma exceção: **gcc-O1 → gcc-Os** passa a transferir com mais ruído (GE 47 em σ = 1, ≈ 13 em σ = 2 e 4). O ruído parece funcionar como regularização. Vale investigar.
+
+### Treino misturado, leave-one-out (H3, `--loo`)
+
+`data/results/loo_sigma1.csv`. Para cada configuração, o modelo treina com as outras 9 (16 000 traços no total) e ataca a configuração deixada de fora.
+
+- As escalares que não têm "gêmea" continuam no nível de chute: clang-O0/O1/Os com GE ≈ 120 e gcc-O0 com 137. **Só misturar não basta**, o que contraria H3 nesta configuração.
+- Há ganho parcial em gcc-O1 (57), gcc-O2 (84) e gcc-Os (95), que têm código parecido entre si.
+- gcc-O3 sai melhor no leave-one-out (27) do que com o próprio perfil (76). Isso sugere que o problema do gcc-O3 é falta de dados/modelo, não falta de vazamento.
+- clang-O2/O3 (≈ 21) não contam, porque a gêmea está no treino.
+
+Ainda falta: realinhamento dos traços (PP3), fine-tuning com poucos traços da configuração alvo, e repetir com seeds diferentes para ter barras de erro. Todos os números acima vêm de uma única seed.
