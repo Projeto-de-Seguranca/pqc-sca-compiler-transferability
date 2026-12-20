@@ -8,9 +8,9 @@
 |---|---|---|
 | Analice | Product Owner / Scrum Master / Desenvolvimento | @analicecs |
 | Nathan | Desenvolvimento | @nathanedhuardo |
-| Otávio | Desenvolvimento | @usuario |
-| Raylandson | Desenvolvimento | @usuario |
-| Saymon | Desenvolvimento | @usuario |
+| Otávio | Desenvolvimento | @JOTdS |
+| Raylandson | Desenvolvimento | @Raylandson |
+| Saymon | Desenvolvimento | @DavidSaymmon |
 
 ## Pergunta de pesquisa
 Como as transformações introduzidas por diferentes compiladores e níveis de otimização afetam a transferibilidade de modelos de deep learning usados em ataques de canal lateral contra implementações de criptografia pós-quântica?
@@ -28,7 +28,7 @@ pqc-sca-compiler-transferability/
 ```
 
 ## Como executar
-(a preencher na etapa de implementação)
+A PoC (traços simulados, sem hardware) fica em `code/`. Requisitos, comandos e resultados estão em [`code/README.md`](code/README.md). O artigo fica em `paper/` ([`paper/README.md`](paper/README.md)).
 
 ## Fluxo de trabalho
 Branch padrão: `develop`
