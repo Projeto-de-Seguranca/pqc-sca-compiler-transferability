@@ -4,7 +4,9 @@ Para cada binário, emula uma vez e pega os mnemônicos das primeiras N instruç
 executadas (a mesma janela que vira o traço). A similaridade entre dois binários é
 a razão do difflib.SequenceMatcher entre essas sequências (1 = iguais).
 Depois correlaciona (Spearman) a similaridade com o GE da matriz de transferência,
-nos pares fora da diagonal.
+nos pares fora da diagonal. A H1 pede o controle pela distância entre os níveis de
+otimização, então também calcula a correlação parcial de Spearman com essa distância
+(|nível(A) − nível(B)|, com -Os no nível 2; ver LEVEL em report.py).
 
 Uso: uv run similarity.py --target frommsg --arch m4 data/results/frommsg/m4/matrix_s1_j0.csv
 Grava similarity_<matriz>.csv ao lado da matriz
@@ -21,7 +23,7 @@ import numpy as np
 from unicorn import UC_HOOK_CODE
 
 import simulate
-from report import summarize
+from report import LEVEL, split, summarize
 
 ROOT = Path(__file__).resolve().parent
 OPERANDS = False
@@ -82,6 +84,20 @@ def spearman(a, b):
     return float(np.corrcoef(avg_rank(a), avg_rank(b))[0, 1])
 
 
+def partial_spearman(a, b, c):
+    """Spearman entre a e b controlando por c: correlação dos resíduos dos postos após regredir em c."""
+    ra, rb, rc = avg_rank(a), avg_rank(b), avg_rank(c)
+    design = np.column_stack([np.ones_like(rc), rc])
+    res = lambda r: r - design @ np.linalg.lstsq(design, r, rcond=None)[0]
+    return float(np.corrcoef(res(ra), res(rb))[0, 1])
+
+
+# autoteste: a e b só dependem de c, então a correlação simples é alta e a parcial some
+_g = np.random.default_rng(0); _c = np.arange(200.0)
+_a, _b = _c + _g.normal(0, 10, 200), _c + _g.normal(0, 10, 200)
+assert spearman(_a, _b) > 0.9 and abs(partial_spearman(_a, _b, _c)) < 0.2
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--target", choices=list(simulate.TARGETS), default="frommsg")
@@ -102,6 +118,7 @@ def main():
             if a != b:
                 sim = SequenceMatcher(None, seqs[a], seqs[b], autojunk=False).ratio()
                 rows.append({"train": a, "test": b, "similarity": round(sim, 4),
+                             "level_dist": abs(LEVEL[split(a)[1]] - LEVEL[split(b)[1]]),
                              "ge": round(stats[a, b, 0][0], 2)})
 
     suffix = "_ops" if args.operands else ""
@@ -113,7 +130,9 @@ def main():
 
     sim = np.array([r["similarity"] for r in rows])
     ge = np.array([r["ge"] for r in rows])
+    dist = np.array([r["level_dist"] for r in rows])
     print(f"Spearman(similaridade, GE) = {spearman(sim, ge):.3f}  (n = {len(rows)} pares)")
+    print(f"Spearman parcial, controlando pela distância entre níveis = {partial_spearman(sim, ge, dist):.3f}")
     for lo, hi in [(0.0, 0.5), (0.5, 0.8), (0.8, 0.95), (0.95, 1.01)]:
         sel = (sim >= lo) & (sim < hi)
         if sel.any():
