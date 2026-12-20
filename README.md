@@ -1,4 +1,4 @@
-# Transferibilidade de modelos de deep learning em ataques de canal lateral a PQC: efeito de compiladores e níveis de otimização
+# Transferibilidade de modelos de Deep Learning em ataques de canal lateral contra implementações de criptografia pós-quântica sob diferentes configurações de compilação
 
 **Disciplina:** Segurança da Informação, 2026.2, UFAPE
 **Professor:** Sérgio Mendonça
@@ -31,8 +31,14 @@ pqc-sca-compiler-transferability/
 (a preencher na etapa de implementação)
 
 ## Fluxo de trabalho
-`main` (estável) ← `develop` ← `feature/nome` e `hotfix/...`
-Commits no padrão `[feat]:`, `[fix]:`, `[docs]:`. Todo trabalho entra por Pull Request para `develop`.
+Branch padrão: `develop`
+Branch para versões estáveis: `main`
+
+```mermaid
+flowchart LR
+    F["feature/nome"] -- "Pull Request" --> D["develop (padrão)"]
+    D -- "fim da sprint (tag)" --> M["main (estável)"]
+```
 
 ## Tags
 sprint-1, sprint-2, sprint-3, sprint-4, v1.0
