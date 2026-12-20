@@ -9,6 +9,9 @@
   \newcommand{\address}[1]{\date{\small ##1}}
   \newenvironment{resumo}{\renewcommand{\abstractname}{Resumo}\begin{abstract}}{\end{abstract}}
 }
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{placeins}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 % shortcut: sem o pacote de português instalado, compila com hifenização em inglês; no Overleaf vale brazil
@@ -63,12 +66,22 @@ As contribuições são:
 (iv) a avaliação de treino misturado, jitter, realinhamento, pré-processamento e ajuste fino como contramedidas do atacante, com o custo de cada uma.
 
 % ---------------------------------------------------------------------------
-\section{Trabalhos relacionados}
+\section{Related Work}
+\label{sec:related}
 
-% TODO (issue #7, Saymon): estado da arte completo a partir do fichamento.
-Kuo et al.~\cite{TODO-kuo2026} recuperam a mensagem do ML-KEM com um traço e transferem o modelo entre chips do mesmo tipo. Ninan et al.~\cite{TODO-ninan2024} mostram que a portabilidade entre dispositivos cai e avaliam pré-processamento e adaptação de domínio. Durfors et al.~\cite{TODO-durfors2026} medem o efeito das flags do GCC no vazamento da NTT inversa, mas não avaliam modelos perfilados. Para o AES, há evidência de que trocar o nível de otimização degrada o ataque~\cite{TODO-wangc2023}. Wang et al.~\cite{TODO-wang} e Ravi et al.~\cite{TODO-ravi2024} atacam o Dilithium e o Kyber com aprendizado de máquina, sempre com binário fixo.
+The related literature covers three main areas: machine-learning side-channel attacks on lattice-based schemes, portability of deep-learning attacks, and the effect of compilation on leakage. Table~\ref{tab:related} compares these works with the present study.
 
-Até onde sabemos, nenhum trabalho mede se isso vale para o ML-KEM, nem se trocar de compilador tem efeito comparável ou maior que trocar o nível de otimização. Essa é a lacuna tratada aqui.
+Profiled machine-learning attacks have been demonstrated against ML-KEM, its predecessor Kyber and Dilithium on ARM Cortex-M4 microcontrollers. Kuo et al.\ recover the 32-byte message of an embedded ML-KEM from a single power trace and test the attack, without retraining, on three additional STM32F415 devices, where byte-level accuracy stays high but full-message recovery is more sensitive to the device \cite{kuo2026}. R.\ Wang et al.\ attack the secret-key unpacking of Dilithium-2 with a profiled neural network; assuming the low bits of the public vector are known, they recover the full secret vector with probability 9\% from a single trace captured on a device other than the profiling ones \cite{wang2024dilithium}. Ravi et al.\ propose a blind attack on Kyber, which needs no access to the ciphertexts, based on a Random Forest Hamming-weight classifier. They recover the first 20 coefficients of an unknown key in practice, and report that full-key recovery is feasible with a few hundred to a few thousand traces if the classifier is accurate enough \cite{ravi2024blind}. Kuo et al.\ and R.\ Wang et al.\ report builds with \texttt{-O3}, and Ravi et al.\ analyze \texttt{-O0} and \texttt{-O3} implementations of the reference code. In the studies examined here, no model trained on one build is tested on another.
+
+Ninan et al.\ build a large EM dataset on AES-128 and compare pre-processing and unsupervised domain adaptation methods across devices, keys and probe positions, finding that no method is best everywhere \cite{ninan2024}. C.\ Wang et al.\ study software discrepancies on AES-128 power traces, using one GCC cross-compiler per platform \cite{wang2023portability}. When training and test traces come from different optimization levels (\texttt{-Os}, \texttt{-O1}, \texttt{-O2}, \texttt{-O3}), a CNN does not recover the key with the same points of interest. On the STM32 target, adjusting them helps for \texttt{-O1} and \texttt{-O2} but not for \texttt{-O3}; domain adaptation does not improve the result, and training with traces from several levels recovers the key. The level \texttt{-O0} is not among those evaluated.
+
+Compiler optimizations can alter instruction sequences and other implementation details that affect side-channel leakage. Olekšák and Miškovský measure the effect of GCC optimization levels and individual flags on the power leakage of SipHash \cite{oleksak2024}. Durfors et al., who identify that study as the closest prior work, evaluate 245 GCC optimization flags across five optimization levels on the ML-KEM inverse NTT, running on a Cortex-M4, and measure leakage with Welch's $t$-test \cite{durfors2026}. They show that small changes in the generated assembly can change the leakage, and relate the differences to register allocation, frame-pointer elimination, inlining and instruction scheduling. For timing leakage, a trace-based analysis of hardened libraries found compiler-introduced secret-dependent operations on several architectures \cite{schneider2024}, and the optimization passes responsible have been identified in GCC and LLVM \cite{geimer2025}. In the studies examined here, these works measure leakage or detect violations, but do not evaluate learning-based attacks.
+
+The reviewed studies leave a specific gap: attacks on lattice-based schemes evaluate each build separately, portability studies address mostly hardware, and transfer across optimization levels has been evaluated only for AES-128 with GCC cross-compilers. The compiler study on ML-KEM measures leakage without training models. We did not find an evaluation of how a deep-learning model transfers between builds from different compilers or across optimization levels on a post-quantum implementation. This work evaluates both for ML-KEM, using GCC and Clang and levels \texttt{-O0} to \texttt{-O3} and \texttt{-Os}.
+
+\input{tables/related_works}
+
+\FloatBarrier % impede que a tabela passe para a próxima seção
 
 % ---------------------------------------------------------------------------
 \section{Metodologia}
