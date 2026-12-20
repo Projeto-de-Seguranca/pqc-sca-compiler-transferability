@@ -25,6 +25,7 @@ from report import summarize
 
 ROOT = Path(__file__).resolve().parent
 OPERANDS = False
+COMMENT = {"x86": "[#;]", "m4": "[@;]"}
 OBJDUMP = {"x86": "objdump",
            "m4": (sorted(glob(str(Path.home() / ".local/opt/armgcc/*/bin/arm-none-eabi-objdump"))) or
                   ["arm-none-eabi-objdump"])[0]}
@@ -42,8 +43,9 @@ def mnemonics(arch, elf):
             # x86 separa mnemônico e operandos com espaço; ARM com tab
             mnem, _, ops = " ".join(parts[2:]).partition(" ")
             mnem = re.sub(r"\.(w|n)$", "", mnem)
-            # com --operands, entram os registradores e imediatos (sem endereços e comentários)
-            ops = re.sub(r"[;@#<].*|0x[0-9a-f]+", "", ops).replace(" ", "") if OPERANDS else ""
+            # com --operands, entram os registradores e imediatos (sem endereços e comentários);
+            # o comentário do objdump é '#' no x86 e '@' no ARM, onde '#' marca o imediato
+            ops = re.sub(COMMENT[arch] + r".*|<.*|0x[0-9a-f]+", "", ops).replace(" ", "") if OPERANDS else ""
             table[addr] = f"{mnem} {ops}".strip()
     return table
 
