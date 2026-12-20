@@ -1,7 +1,7 @@
 """Resume um CSV de attack.py: média ± desvio do GE entre seeds, em tabela Markdown,
 e para o modo matrix também um heatmap PNG ao lado do CSV.
 
-Uso: uv run report.py data/results/m4/matrix_s1_j0.csv [...]
+Uso: uv run report.py data/results/<alvo>/<arch>/matrix_s1_j0.csv [...]
 """
 import csv
 import sys

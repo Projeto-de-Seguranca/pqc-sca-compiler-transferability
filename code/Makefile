@@ -1,6 +1,6 @@
 # Compila cada alvo (src/poly_<alvo>.c) em cada arquitetura × compilador × nível de otimização.
 # Cortex-M4: precisa do Arm GNU Toolchain (arm-none-eabi-*) no PATH ou em ARMGCC.
-ARMGCC ?= $(wildcard $(HOME)/.local/opt/armgcc/*/bin/)
+ARMGCC ?= $(firstword $(wildcard $(HOME)/.local/opt/armgcc/*/bin/))
 TARGETS := frommsg tomsg
 OPTS := O0 O1 O2 O3 Os
 

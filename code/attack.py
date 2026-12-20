@@ -65,7 +65,13 @@ def align(x, ref, max_lag):
     return shift_right(x, -score.argmax(axis=1))
 
 
-def fit(x, y, seed, model=None, scaler=None, epochs=None):
+def val_loss(model, scaler, x, y):
+    proba = model.predict_proba(scaler.transform(x))
+    p = proba[np.arange(len(y)), np.searchsorted(model.classes_, y)]
+    return float(-np.log(np.clip(p, 1e-12, None)).mean())
+
+
+def fit(x, y, seed, model=None, scaler=None):
     if model is None:
         scaler = StandardScaler().fit(x)
         if MODEL == "cnn":
@@ -76,12 +82,28 @@ def fit(x, y, seed, model=None, scaler=None, epochs=None):
                                   max_iter=200, random_state=seed)
         model.fit(scaler.transform(x), y)
     else:  # fine-tuning: continua o treino do modelo já ajustado
+        # mesmo critério do treino do zero: early stopping em 10% dos K traços, com o mesmo
+        # máximo de épocas e a mesma paciência do modelo (MLP: 200/10, CNN: 30/4)
         if isinstance(model, MLPClassifier):
-            model.early_stopping = False  # partial_fit não aceita early stopping
+            model.early_stopping = False  # partial_fit não aceita o early stopping do sklearn
             if model.best_loss_ is None:  # o fit com early stopping deixa None; partial_fit precisa de um número
                 model.best_loss_ = np.inf
-        for _ in range(epochs):
-            model.partial_fit(scaler.transform(x), y)
+            max_epochs, patience = model.max_iter, model.n_iter_no_change
+        else:
+            max_epochs, patience = model.epochs, model.patience
+        n_val = max(1, len(x) // 10)
+        xt, yt, xv, yv = x[n_val:], y[n_val:], x[:n_val], y[:n_val]
+        best, best_model, bad = val_loss(model, scaler, xv, yv), copy.deepcopy(model), 0
+        for _ in range(max_epochs):
+            model.partial_fit(scaler.transform(xt), yt)
+            loss = val_loss(model, scaler, xv, yv)
+            if loss < best - 1e-4:
+                best, best_model, bad = loss, copy.deepcopy(model), 0
+            else:
+                bad += 1
+                if bad >= patience:
+                    break
+        model = best_model
     return model, scaler
 
 
@@ -117,8 +139,10 @@ def run_loo(sets, names, seed, args):
     per = N_TRAIN // (len(names) - 1)  # mesmo total de traços de treino do modo matrix
     for b in names:
         others = [a for a in names if a != b]
-        x = np.concatenate([sets[a][0][:per] for a in others])
-        y = np.concatenate([sets[a][1][:per] for a in others])
+        # cada configuração contribui com um bloco diferente de mensagens (todos dentro do
+        # bloco de treino), para o treino misturado ter tantas mensagens distintas quanto o normal
+        x = np.concatenate([sets[a][0][i * per:(i + 1) * per] for i, a in enumerate(others)])
+        y = np.concatenate([sets[a][1][i * per:(i + 1) * per] for i, a in enumerate(others)])
         model, scaler = fit(x, y, seed)
         xb, yb = sets[b]
         acc, ge = scores(model, scaler, xb[N_TRAIN:], yb[N_TRAIN:])
@@ -138,8 +162,10 @@ def run_finetune(sets, names, seed, args):
             yield {"train": "zero", "test": b, "k": k, "acc": acc, "ge": ge}
         for a, b in pairs:
             xb, yb = sets[b]
-            model, scaler = base[a]
-            m, _ = fit(xb[:k], yb[:k], seed, model=copy.deepcopy(model), scaler=scaler, epochs=args.epochs)
+            model, _ = base[a]
+            # normalização reajustada nos K traços de B: a do binário A distorce traços de outro código
+            scaler = StandardScaler().fit(xb[:k])
+            m, _ = fit(xb[:k], yb[:k], seed, model=copy.deepcopy(model), scaler=scaler)
             acc, ge = scores(m, scaler, xb[N_TRAIN:], yb[N_TRAIN:])
             yield {"train": a, "test": b, "k": k, "acc": acc, "ge": ge}
 
@@ -158,7 +184,6 @@ def main():
     ap.add_argument("--align", action="store_true")
     ap.add_argument("--seeds", type=int, default=1, help="repetições (ruído, jitter e init da rede)")
     ap.add_argument("--k", type=lambda s: [int(v) for v in s.split(",")], default=[100, 500, 2000])
-    ap.add_argument("--epochs", type=int, default=20, help="épocas de fine-tuning")
     args = ap.parse_args()
     global MODEL
     MODEL = args.model

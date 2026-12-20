@@ -26,7 +26,7 @@ from report import summarize
 ROOT = Path(__file__).resolve().parent
 OPERANDS = False
 OBJDUMP = {"x86": "objdump",
-           "m4": (glob(str(Path.home() / ".local/opt/armgcc/*/bin/arm-none-eabi-objdump")) or
+           "m4": (sorted(glob(str(Path.home() / ".local/opt/armgcc/*/bin/arm-none-eabi-objdump"))) or
                   ["arm-none-eabi-objdump"])[0]}
 
 
@@ -39,7 +39,8 @@ def mnemonics(arch, elf):
         parts = line.split("\t")  # "  endereço:\tbytes\tmnemônico operandos"
         if len(parts) >= 3 and parts[0].strip().endswith(":") and parts[2].strip():
             addr = int(parts[0].strip()[:-1], 16)
-            mnem, _, ops = parts[2].partition(" ")
+            # x86 separa mnemônico e operandos com espaço; ARM com tab
+            mnem, _, ops = " ".join(parts[2:]).partition(" ")
             mnem = re.sub(r"\.(w|n)$", "", mnem)
             # com --operands, entram os registradores e imediatos (sem endereços e comentários)
             ops = re.sub(r"[;@#<].*|0x[0-9a-f]+", "", ops).replace(" ", "") if OPERANDS else ""
@@ -66,9 +67,17 @@ def executed(arch, target, elf, n):
     return seq
 
 
+def avg_rank(a):
+    """Postos com empates pelo posto médio (como scipy.stats.rankdata)."""
+    a = np.asarray(a)
+    r = np.empty(len(a))
+    r[a.argsort(kind="stable")] = np.arange(len(a))
+    _, inv, counts = np.unique(a, return_inverse=True, return_counts=True)
+    return (np.bincount(inv, weights=r) / counts)[inv]
+
+
 def spearman(a, b):
-    ra, rb = np.argsort(np.argsort(a)), np.argsort(np.argsort(b))
-    return float(np.corrcoef(ra, rb)[0, 1])
+    return float(np.corrcoef(avg_rank(a), avg_rank(b))[0, 1])
 
 
 def main():
