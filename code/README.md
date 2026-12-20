@@ -48,14 +48,14 @@ Todos os CSVs e heatmaps estão em `data/results/<alvo>/<arch>/`. Os números ab
 ![frommsg M4](../data/results/frommsg/m4/matrix_s1_j0.png)
 
 - **`frommsg` no M4:** na própria configuração, todas chegam a GE ≈ 0. Fora dela, a transferência só funciona dentro de grupos que geram código quase igual:
-  - {gcc-O1, gcc-O2, gcc-Os}: GE 0,5 a 6;
+  - {gcc-O1, gcc-O2, gcc-Os}: GE 0,5 a 6 em 4 dos 6 sentidos. Na direção de gcc-O2 ou gcc-Os para gcc-O1, o GE fica em 62 a 65;
   - {clang-O1, clang-Os}: idênticos;
   - {clang-O2, clang-O3}: idênticos.
-  - Entre grupos, o GE fica de 60 a 133. Trocar a flag no mesmo compilador quebra tanto quanto trocar de compilador.
-- **`tomsg` no M4** é mais severo: só os pares de código idêntico transferem. O **gcc-Os, único com `udiv`, não é atacado por nenhum perfil de outra configuração** (GE 105 a 128).
+  - Entre grupos, o GE fica de 60 a 133. Fora desses grupos, trocar a flag no mesmo compilador quebra o ataque tanto quanto trocar de compilador.
+- **`tomsg` no M4** é mais severo. Fora dos pares de código idêntico, o MLP consegue só transferências parciais: gcc-Os → gcc-O3 (16) e → gcc-O2 (21), clang-O0 → gcc-O1/O2 (29 e 33). O **gcc-Os, único com `udiv`, não é atacado por nenhum perfil de outra configuração** (GE 105 a 128).
 - **x86** (exploratório): o mesmo padrão de famílias, com outras famílias.
-  - **`frommsg`:** {clang-O0, gcc-O0} transferem entre si (GE ≈ 2), assim como {clang-O2, clang-O3} (GE ≈ 2). Também há transferência parcial de gcc-O1 → gcc-Os (23) e de gcc-Os → gcc-O2 (22). Os demais pares entre configurações ficam com GE de 100 a 134. O gcc-O3 vetorizado é difícil até na própria configuração (GE 26).
-  - **`tomsg`:** nenhum perfil transfere para outra configuração (GE ≥ 117). Na própria configuração, clang-O2/O3 ficam em GE ≈ 70 e gcc-O3 em 105.
+  - **`frommsg`:** clang-O0 → gcc-O0 transfere (GE 2), mas o contrário não (114). {clang-O2, clang-O3} transferem entre si (GE ≈ 2). Também há transferência parcial de gcc-O1 → gcc-Os (23) e de gcc-Os → gcc-O2 (22). Os demais pares entre configurações ficam com GE de 100 a 134. O gcc-O3 vetorizado é difícil até na própria configuração (GE 26).
+  - **`tomsg`:** fora de clang-O2 ↔ clang-O3, nenhum perfil transfere para outra configuração (GE ≥ 117). Os dois têm código idêntico e ficam em GE ≈ 70, o mesmo valor da própria configuração. Na própria configuração, gcc-O3 fica em 105.
   - Uma versão anterior deste README falava de uma transferência "genérica" do código SSE. Era um artefato da pilha desalinhada na emulação x86, já corrigida.
 
 ### 2. A similaridade do código executado explica a transferência (H1)
@@ -73,13 +73,13 @@ Todos os CSVs e heatmaps estão em `data/results/<alvo>/<arch>/`. Os números ab
 | frommsg / M4 / CNN, jitter 10 | −0,74 | 6 de 6 |
 | tomsg / M4 / σ 1, jitter 10 | −0,33 | 0 de 5 |
 | tomsg / M4 / CNN | −0,48 | 2 de 5 |
-| frommsg / x86 / σ 1 | −0,68 | 2 de 6 |
+| frommsg / x86 / σ 1 | −0,67 | 2 de 6 |
 | tomsg / x86 / σ 1 | −0,42 | 0 de 4 |
 
 - **`frommsg`:** a H1 se confirma no M4 e também no x86.
 - **`tomsg`:** a correlação é mais fraca e só vale a forma forte: código praticamente idêntico.
 - **Similaridade alta não basta.** No `tomsg`/x86, clang-O1 e clang-Os têm 99% dos mnemônicos iguais (93% com operandos) e mesmo assim não transferem. Provavelmente a diferença está na alocação de registradores e nos endereços, que mudam a distância de Hamming.
-- **Mnemônicos explicam melhor que mnemônicos com operandos** (`--operands`). No frommsg/M4, o Spearman fica entre −0,41 e −0,57 com operandos, contra −0,63 a −0,74 sem eles. A transferência parece depender mais da sequência de operações que dos registradores exatos.
+- **Mnemônicos explicam melhor que mnemônicos com operandos** (`--operands`). No frommsg/M4, o Spearman fica entre −0,40 e −0,53 com operandos (registradores e imediatos), contra −0,63 a −0,74 sem eles. A transferência parece depender mais da sequência de operações que dos registradores e constantes exatos.
 
 ### 3. Treinar com várias configurações misturadas (H3, `--mode loo`)
 
@@ -101,7 +101,7 @@ Cada uma das 9 contribui com um bloco diferente de mensagens, para que nenhuma m
 ### 5. Fine-tuning com poucos traços do alvo (PP3, `--mode finetune`)
 
 O experimento parte do perfil de outra configuração e o ajusta com K traços do alvo. Compara com treinar do zero só com esses K traços.
-- O fine-tuning segue o mesmo critério do treino do zero: early stopping em 10% dos K traços, com o mesmo máximo de épocas e a mesma paciência.
+- O fine-tuning usa um critério análogo ao do treino do zero: early stopping em 10% dos K traços, com o mesmo máximo de épocas e a mesma paciência. A diferença é que no MLP ele mede a log-loss nos primeiros 10% dos traços, enquanto o sklearn mede a acurácia num sorteio estratificado. O fine-tuning também pode devolver o perfil sem ajuste, se nenhuma época melhorar a validação.
 - A normalização é reajustada nos K traços do alvo.
 
 | alvo / modelo (3 seeds) | K | do zero (GE médio) | fine-tuning (GE médio, 90 pares) | pares com GE < 10 |
@@ -119,8 +119,8 @@ O experimento parte do perfil de outra configuração e o ajusta com K traços d
 | | 500 | 126,3 | 77,1 | 2% |
 | | 2000 | 83,9 | 35,3 | 24% |
 
-- **O fine-tuning ganha do treino do zero em praticamente todos os pares** (98 a 100%, nos dois alvos e nos dois modelos).
-- **`frommsg`:** com 500 traços do alvo, o GE médio cai de 112 para 16. Com 2000, todos os pares chegam a GE < 1.
+- **O fine-tuning ganha do treino do zero em praticamente todos os pares** (98 a 100% pela média das 3 seeds, nos dois alvos e nos dois modelos).
+- **`frommsg`:** com 500 traços do alvo, o GE médio cai de 112 para 16. Com 2000, todos os pares chegam a GE ≤ 1,2.
 - **`tomsg`:** ajuda, mas não basta. Com 2000 traços, o GE médio cai pela metade (58 → 27), mas só cerca de 1 em 4 pares chega a GE < 10.
 - **Correção:** versões anteriores deste README falavam em "transferência negativa" no `tomsg`. Era um artefato. O fine-tuning reusava a normalização do binário de origem, que distorce os traços de outro código.
 
