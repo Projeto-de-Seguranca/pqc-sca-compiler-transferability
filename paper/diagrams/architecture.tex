@@ -1,0 +1,55 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{xcolor,amssymb}
+\usetikzlibrary{positioning,fit,arrows.meta,backgrounds,calc,shapes.geometric}
+\begin{document}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  >={Stealth[length=2.4mm,width=2mm]},
+  blk/.style={draw=black!75, line width=0.6pt, rounded corners=3pt,
+              minimum height=9mm, minimum width=36mm, align=center, fill=white},
+  io/.style={draw=black!75, line width=0.6pt, trapezium,
+             trapezium left angle=72, trapezium right angle=108,
+             minimum height=9mm, minimum width=44mm, align=center, fill=white},
+  flow/.style={->, line width=0.8pt, black!85},
+  phaseflow/.style={->, line width=1.3pt, black!70},
+  phase/.style={draw, dashed, line width=0.7pt, rounded corners=5pt,
+                inner xsep=9pt, inner ysep=7pt},
+  ptitle/.style={font=\footnotesize\bfseries, anchor=north}
+]
+% ---- Phase 1: compilation
+\node[blk] (gcc) at (-4.3,0) {Compilers\\GCC, Clang};
+\node[blk] (opt) at (0,0)    {Optimization levels\\\texttt{-O0}\,\dots\,\texttt{-O3}, \texttt{-Os}};
+\node[blk] (bin) at (4.3,0)  {Binaries $c\in\mathcal{C}$\\$|\mathcal{C}|=10$ configurations};
+\draw[flow] (gcc)--(opt);
+\draw[flow] (opt)--(bin);
+% ---- Phase 2: trace simulation
+\node[blk] (acq)  at (-2.4,-2.7) {Emulate binary $c$ on\\messages $m_1,\dots,m_N$};
+\node[blk] (sets) at (2.4,-2.7)  {Trace set $\mathcal{D}_c$\\$\mathbf{x}^{c}_{i}\in\mathbb{R}^{400}$, $N=20\,000$};
+\draw[flow] (acq)--(sets);
+% ---- Phase 3: evaluation
+\node[blk] (train) at (-4.3,-5.3) {Train profile $f_A$\\on $\mathcal{D}^{\mathrm{tr}}_{A}$};
+\node[blk] (test)  at (0,-5.3)    {Attack\\$\mathcal{D}^{\mathrm{te}}_{B}$};
+\node[blk, fill=orange!30] (eval) at (4.3,-5.3) {Guessing entropy $G_{A,B}$\\transfer if $A\neq B$};
+\draw[flow] (train)--(test) node[midway, above, font=\scriptsize] {$f_A$};
+\draw[flow] (test)--(eval);
+% ---- phase boxes
+\coordinate (pad1) at ($(opt.north)+(0,5.5mm)$);
+\coordinate (pad2) at ($(acq.north)+(0,5.5mm)$);
+\coordinate (w2l) at (-6.1,-2.7);
+\coordinate (w2r) at (6.1,-2.7);
+\coordinate (pad3) at ($(test.north)+(0,5.5mm)$);
+\begin{scope}[on background layer]
+  \node[phase, draw=blue!60!black,   fill=blue!7,   fit=(gcc)(opt)(bin)(pad1)] (P1) {};
+  \node[phase, draw=green!50!black,  fill=green!8,  fit=(acq)(sets)(pad2)(w2l)(w2r)] (P2) {};
+  \node[phase, draw=orange!85!black, fill=orange!10, fit=(train)(test)(eval)(pad3)] (P3) {};
+\end{scope}
+\node[ptitle] at ($(P1.north)+(0,-1.5mm)$) {Compilation};
+\node[ptitle] at ($(P2.north)+(0,-1.5mm)$) {Trace simulation (Hamming model)};
+\node[ptitle] at ($(P3.north)+(0,-1.5mm)$) {Cross-configuration evaluation};
+% ---- input
+\node[io] (src) at ($(P1.north)+(0,14mm)$) {Kyber routines\\message $\leftrightarrow$ polynomial conversion};
+\draw[phaseflow] (src.south)--(P1.north);
+\draw[phaseflow] (P1.south)--(P2.north);
+\draw[phaseflow] (P2.south)--(P3.north);
+\end{tikzpicture}
+\end{document}
