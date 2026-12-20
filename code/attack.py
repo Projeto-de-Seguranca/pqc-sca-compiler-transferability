@@ -8,17 +8,22 @@ Modos:
   matrix    (padrão) treina em cada configuração A e ataca todas as B   -> PP1, PP2
   loo       treina com todas menos B misturadas e ataca B               -> H3
   finetune  treina em A, ajusta com K traços de B e ataca B; compara com
-            treinar do zero só com os K traços de B                     -> PP3
+            treinar do zero só com os K traços de B                     -> PP4 (custo)
 
 Realismo (aplicado a treino e teste, com sorteios independentes):
   --sigma  ruído gaussiano      --jitter J  atraso aleatório de 0..J amostras no início
-  --align  realinha cada traço pela correlação com o traço médio do treino (PP3)
+  --align  realinha cada traço pela correlação com o traço médio do treino (PP4)
+  --prep   pré-processamento (PP4), como em Ninan et al. (2024):
+           dft  módulo da DFT de cada traço (invariante a deslocamento)
+           pca  50 componentes principais, ajustadas no treino
+           mvn  normaliza o teste com a média e o desvio dos próprios traços de teste
+                (sem rótulos; o atacante só precisa de traços do alvo)
 
 Modelo: --model mlp (padrão, MLP do sklearn) ou cnn (CNN 1D em PyTorch, cnn.py).
 
-Uso: uv run attack.py [--target frommsg] [--arch m4] [--mode matrix] [--model mlp] [--sigma 1] [--jitter 0] [--align]
+Uso: uv run attack.py [--target frommsg] [--arch m4] [--mode matrix] [--model mlp] [--sigma 1] [--jitter 0] [--align] [--prep dft]
                       [--seeds 1] [--k 100,500,2000]
-Grava data/results/<alvo>/<arch>/<mode>_s<sigma>_j<jitter>[_align][_cnn].csv
+Grava data/results/<alvo>/<arch>/<mode>_s<sigma>_j<jitter>[_align][_<prep>][_cnn].csv
 """
 import argparse
 import copy
@@ -26,12 +31,15 @@ import csv
 from pathlib import Path
 
 import numpy as np
+from sklearn.decomposition import PCA
 from sklearn.neural_network import MLPClassifier
+from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 N_TRAIN = 16000  # o resto (4000) é sempre teste, nunca visto no treino
 MODEL = "mlp"  # definido por --model em main()
+PREP = "none"  # definido por --prep em main()
 
 
 def load(rel, sigma, jitter, seed):
@@ -42,6 +50,8 @@ def load(rel, sigma, jitter, seed):
         x = d["traces"] + rng.normal(0, sigma, d["traces"].shape).astype(np.float32)
         if jitter:
             x = shift_right(x, rng.integers(0, jitter + 1, len(x)))
+        if PREP == "dft":
+            x = np.abs(np.fft.rfft(x, axis=1)).astype(np.float32)
         sets[f.stem] = (x, d["msgs"][:, 0])
     if not sets:
         raise SystemExit(f"data/sim/{rel} está vazio: rode simulate.py antes")
@@ -73,7 +83,8 @@ def val_loss(model, scaler, x, y):
 
 def fit(x, y, seed, model=None, scaler=None):
     if model is None:
-        scaler = StandardScaler().fit(x)
+        scaler = (make_pipeline(StandardScaler(), PCA(50, random_state=seed)) if PREP == "pca"
+                  else StandardScaler()).fit(x)
         if MODEL == "cnn":
             from cnn import CNN  # importa o torch só quando precisa
             model = CNN(seed=seed)
@@ -131,7 +142,9 @@ def run_matrix(sets, names, seed, args):
         model, scaler = fit(x[:N_TRAIN], y[:N_TRAIN], seed)
         for b in names:
             xb, yb = sets[b]
-            acc, ge = scores(model, scaler, xb[N_TRAIN:], yb[N_TRAIN:])
+            # mvn: a normalização usa os traços de teste de B, sem os rótulos
+            s = StandardScaler().fit(xb[N_TRAIN:]) if PREP == "mvn" else scaler
+            acc, ge = scores(model, s, xb[N_TRAIN:], yb[N_TRAIN:])
             yield {"train": a, "test": b, "acc": acc, "ge": ge}
 
 
@@ -182,11 +195,14 @@ def main():
     ap.add_argument("--sigma", type=float, default=1.0)
     ap.add_argument("--jitter", type=int, default=0)
     ap.add_argument("--align", action="store_true")
+    ap.add_argument("--prep", choices=["none", "dft", "pca", "mvn"], default="none")
     ap.add_argument("--seeds", type=int, default=1, help="repetições (ruído, jitter e init da rede)")
     ap.add_argument("--k", type=lambda s: [int(v) for v in s.split(",")], default=[100, 500, 2000])
     args = ap.parse_args()
-    global MODEL
-    MODEL = args.model
+    global MODEL, PREP
+    MODEL, PREP = args.model, args.prep
+    if PREP != "none" and (args.mode != "matrix" or args.model != "mlp"):
+        raise SystemExit("--prep só é usado com --mode matrix e o MLP")
 
     rows = []
     for seed in range(args.seeds):
@@ -201,7 +217,7 @@ def main():
                            for k, v in r.items()), flush=True)
 
     tag = (f"{args.mode}_s{args.sigma:g}_j{args.jitter}" + ("_align" if args.align else "")
-           + ("_cnn" if args.model == "cnn" else ""))
+           + (f"_{args.prep}" if args.prep != "none" else "") + ("_cnn" if args.model == "cnn" else ""))
     out = DATA / "results" / rel / f"{tag}.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="") as f:
