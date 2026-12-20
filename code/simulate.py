@@ -73,7 +73,7 @@ def make_emulator(elf_path):
         uc, regs = Uc(UC_ARCH_X86, UC_MODE_64), X86_REGS
 
         def prepare(out, inp):
-            rsp = STACK_TOP - 0x100
+            rsp = STACK_TOP - 0x108  # SysV: na entrada, rsp + 8 é múltiplo de 16
             uc.mem_write(rsp, RET.to_bytes(8, "little"))  # endereço de retorno
             uc.reg_write(X.UC_X86_REG_RSP, rsp)
             uc.reg_write(X.UC_X86_REG_RDI, out)
@@ -174,7 +174,7 @@ def main():
     rng = np.random.default_rng(args.seed)
     msgs = rng.integers(0, 256, size=(args.n, 32), dtype=np.uint8)
     inputs = TARGETS[args.target][3](msgs, rng)
-    idx = np.array_split(np.arange(args.n), 32)
+    idx = np.array_split(np.arange(args.n), min(32, args.n))
     with Pool() as pool:
         for elf in elfs:
             jobs = [(elf, args.target, msgs[i], inputs[i], args.samples) for i in idx]

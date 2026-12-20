@@ -27,6 +27,7 @@ class CNN:
             nn.Linear(200, N_CLASSES),
         )
         self.opt = torch.optim.Adam(self.net.parameters(), lr=self.lr)
+        self.gen = torch.Generator().manual_seed(self.seed)  # um só gerador: cada época embaralha diferente
 
     @staticmethod
     def _tensors(x, y=None):
@@ -48,13 +49,13 @@ class CNN:
     def fit(self, x, y):
         """Treina do zero, com early stopping em 10% dos dados (como o MLP)."""
         self._build(x.shape[1])
-        gen = torch.Generator().manual_seed(self.seed)
         n_val = max(1, len(x) // 10)
         tx, ty = self._tensors(x, y)
         tx, ty, vx, vy = tx[n_val:], ty[n_val:], tx[:n_val], ty[:n_val]
-        best, best_state, bad = np.inf, None, 0
+        best, bad = np.inf, 0
+        best_state = {k: v.clone() for k, v in self.net.state_dict().items()}
         for _ in range(self.epochs):
-            self._epoch(tx, ty, gen)
+            self._epoch(tx, ty, self.gen)
             loss = self._loss(vx, vy)
             if loss < best - 1e-4:
                 best, bad = loss, 0
@@ -68,7 +69,7 @@ class CNN:
 
     def partial_fit(self, x, y):
         """Uma época sobre (x, y), continuando de onde o modelo está (fine-tuning)."""
-        self._epoch(*self._tensors(x, y), torch.Generator().manual_seed(self.seed))
+        self._epoch(*self._tensors(x, y), self.gen)
         return self
 
     def predict_proba(self, x):
