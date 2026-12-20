@@ -1,6 +1,6 @@
 # PoC: transferência de DL-SCA entre compiladores (traços simulados)
 
-Primeira versão da PoC das issues #11 e #12. Ainda não usa hardware: os traços vêm da emulação do binário.
+Primeira versão da PoC das issues #11 e #12. Ainda não usa hardware: os traços vêm da emulação do binário. As perguntas (PP1 a PP4) e as hipóteses (H1 a H3) estão em `docs/lacuna-perguntas-hipoteses.md` (issue #8).
 
 ```mermaid
 flowchart LR
@@ -43,7 +43,7 @@ Matriz completa em `data/results/transfer_sigma1.csv`. Guessing entropy: 0 recup
 
 `data/results/transfer_sigma{2,4}.csv`. O desempenho na própria configuração cai, primeiro nas configurações com menos instruções vazando o byte (clang-O1/Os em σ = 4: GE ≈ 18), e o padrão de transferência continua o mesmo. Uma exceção: **gcc-O1 → gcc-Os** passa a transferir com mais ruído (GE 47 em σ = 1, ≈ 13 em σ = 2 e 4). O ruído parece funcionar como regularização. Vale investigar.
 
-### Treino misturado, leave-one-out (H3, `--loo`)
+### Treino misturado, leave-one-out (PP4, H3, `--loo`)
 
 `data/results/loo_sigma1.csv`. Para cada configuração, o modelo treina com as outras 9 (16 000 traços no total) e ataca a configuração deixada de fora.
 
@@ -52,4 +52,4 @@ Matriz completa em `data/results/transfer_sigma1.csv`. Guessing entropy: 0 recup
 - gcc-O3 sai melhor no leave-one-out (27) do que com o próprio perfil (76). Isso sugere que o problema do gcc-O3 é falta de dados/modelo, não falta de vazamento.
 - clang-O2/O3 (≈ 21) não contam, porque a gêmea está no treino.
 
-Ainda falta: realinhamento dos traços (PP3), fine-tuning com poucos traços da configuração alvo, e repetir com seeds diferentes para ter barras de erro. Todos os números acima vêm de uma única seed.
+Ainda falta: realinhamento e pré-processamento dos traços (PP4), fine-tuning com poucos traços da configuração alvo, e repetir com seeds diferentes para ter barras de erro. Todos os números acima vêm de uma única seed.
