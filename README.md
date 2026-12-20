@@ -7,7 +7,7 @@
 | Nome | Papel | GitHub |
 |---|---|---|
 | Analice | Product Owner / Scrum Master / Desenvolvimento | @analicecs |
-| Nathan | Desenvolvimento | @usuario |
+| Nathan | Desenvolvimento | @nathanedhuardo |
 | Otávio | Desenvolvimento | @usuario |
 | Raylandson | Desenvolvimento | @usuario |
 | Saymon | Desenvolvimento | @usuario |
