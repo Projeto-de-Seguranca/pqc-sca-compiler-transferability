@@ -1,0 +1,47 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{xcolor,amssymb}
+\usetikzlibrary{calc,decorations.pathreplacing}
+\begin{document}
+\begin{tikzpicture}[font=\footnotesize]
+\def\s{5.2mm}
+\foreach \i in {0,...,9}{
+  \pgfmathtruncatemacro{\ci}{int(\i/5)}
+  \pgfmathtruncatemacro{\li}{mod(\i,5)}
+  \foreach \j in {0,...,9}{
+    \pgfmathtruncatemacro{\cj}{int(\j/5)}
+    \pgfmathtruncatemacro{\lj}{mod(\j,5)}
+    \ifnum\i=\j \def\c{black!30}\else
+      \ifnum\ci=\cj \def\c{orange!55}\else
+        \ifnum\li=\lj \def\c{blue!40}\else \def\c{white}\fi
+      \fi
+    \fi
+    \fill[\c] (\j*\s,-\i*\s) rectangle ++(\s,-\s);
+  }
+}
+\draw[black!60, line width=0.3pt] (0,0) grid[step=\s] (10*\s,-10*\s);
+\draw[line width=0.9pt] (0,0) rectangle (10*\s,-10*\s);
+\draw[line width=0.6pt] (5*\s,0)--(5*\s,-10*\s) (0,-5*\s)--(10*\s,-5*\s);
+% level labels
+\foreach \k/\l in {0/{-O0},1/{-O1},2/{-O2},3/{-O3},4/{-Os},5/{-O0},6/{-O1},7/{-O2},8/{-O3},9/{-Os}}{
+  \node[anchor=east, font=\scriptsize\ttfamily] at (-0.5mm,{-(\k+0.5)*\s}) {\l};
+  \node[anchor=south, rotate=90, font=\scriptsize\ttfamily, inner sep=1pt] at ({(\k+0.5)*\s},1.5mm) {\l};
+}
+% compiler groups
+\node[anchor=east, rotate=90, yshift=0] at (-9mm,{-2.5*\s}) {GCC};
+\node[anchor=east, rotate=90] at (-9mm,{-7.5*\s}) {Clang};
+\node[anchor=south] at ({2.5*\s},9mm) {GCC};
+\node[anchor=south] at ({7.5*\s},9mm) {Clang};
+% axis titles
+\node[anchor=south] at ({5*\s},14.5mm) {Test configuration $B$};
+\node[rotate=90, anchor=south] at (-14mm,{-5*\s}) {Training configuration $A$};
+% legend
+\def\ly{-10*\s-4mm}
+\foreach \y/\c/\t in {0/black!30/{$A=B$},
+                      1/orange!55/{$\mathcal{P}_{\mathrm{lvl}}$ (40 pairs)},
+                      2/blue!40/{$\mathcal{P}_{\mathrm{comp}}$ (10 pairs)},
+                      3/white/{both change (40 pairs)}}{
+  \draw[fill=\c, line width=0.3pt] (0,{-10*\s-4mm-\y*4.6mm}) rectangle ++(3mm,-3mm);
+  \node[anchor=west] at (4.5mm,{-10*\s-5.5mm-\y*4.6mm}) {\t};
+}
+\end{tikzpicture}
+\end{document}
