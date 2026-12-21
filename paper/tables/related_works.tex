@@ -1,0 +1,25 @@
+\begin{table}[ht]
+\centering
+\caption{Comparison of the closest related works and ours
+  ($\checkmark$: investigated; $\times$: not investigated; $\circ$: builds analyzed separately, without transfer).}
+\label{tab:related}
+\footnotesize
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular}{@{}lllcccccc@{}}
+\toprule
+ & & & \multicolumn{2}{c}{Compiler effect} & \multicolumn{3}{c}{Transfer across} & \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-8}
+ & Algorithm & Hardware & Levels & Flags & Devices & Compilers & Levels & Adapt. \\
+\midrule
+Kuo (2026)       & ML-KEM & Cortex-M4 & $\times$ & $\times$ & $\checkmark$ & $\times$ & $\times$ & $\times$ \\
+Durfors (2026)   & ML-KEM & Cortex-M4 & $\checkmark$ & $\checkmark$ & $\times$ & $\times$ & $\times$ & $\times$ \\
+Olek\v{s}\'ak (2024) & SipHash & 3 platforms & $\checkmark$ & $\checkmark$ & $\times$ & $\times$ & $\times$ & $\times$ \\
+R.\ Wang (2024)  & Dilithium & Cortex-M4 & $\times$ & $\times$ & $\checkmark$ & $\times$ & $\times$ & $\times$ \\
+Ravi (2024)      & Kyber & Cortex-M4 & $\circ$ & $\times$ & $\times$ & $\times$ & $\times$ & $\times$ \\
+Ninan (2024)     & AES-128 & XMEGA, STM32F3 & $\times$ & $\times$ & $\checkmark$ & $\times$ & $\times$ & $\checkmark$ \\
+C.\ Wang (2023)  & AES-128 & XMEGA, STM32F3 & $\checkmark$ & $\times$ & $\checkmark$ & $\times$ & $\checkmark$ & $\checkmark$ \\
+\midrule
+This Work        & ML-KEM & Cortex-M4 & $\checkmark$ & $\times$ & $\times$ & $\checkmark$ & $\checkmark$ & $\checkmark$ \\
+\bottomrule
+\end{tabular}
+\end{table}
