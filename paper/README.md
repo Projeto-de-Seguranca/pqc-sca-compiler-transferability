@@ -1,6 +1,6 @@
 # Artigo (issue #13)
 
-Rascunho em `main.tex`, com as referências em `refs.bib`. As figuras vêm direto de `../data/results/`.
+Rascunho em `main.tex`, com as referências em `../refs/refs.bib`. As figuras vêm direto de `../data/results/`.
 
 ## Formato SBC
 
@@ -13,7 +13,7 @@ cd paper
 pdflatex main && bibtex main && pdflatex main && pdflatex main
 ```
 
-Também dá para subir a pasta `paper/` e a pasta `data/results/` no Overleaf.
+Também dá para subir as pastas `paper/`, `refs/` e `data/results/` no Overleaf.
 
 ## Pendências marcadas com TODO no texto
 
