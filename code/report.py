@@ -3,10 +3,14 @@ e para o modo matrix também um heatmap PNG ao lado do CSV.
 Também testa as hipóteses: H2 no modo matrix e H3 no modo loo (compara com a matriz
 de mesmo ruído, jitter e modelo, que precisa estar na mesma pasta).
 
-Uso: uv run report.py data/results/<alvo>/<arch>/matrix_s1_j0.csv [...]
+Com --paper-dir, grava também os CSVs agregados que o paper lê direto no LaTeX, como
+<alvo>_<arch>_<csv>.csv: a média e o desvio entre seeds, e os derivados *_h2.csv (matriz),
+*_h3.csv (loo) e, para similarity_*.csv, a cópia mais *_stats.csv com os Spearman (H1).
+
+Uso: uv run report.py [--paper-dir ../paper/data] data/results/<alvo>/<arch>/matrix_s1_j0.csv [...]
 """
+import argparse
 import csv
-import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -113,18 +117,92 @@ def heatmap(stats, names, title, out):
     plt.close(fig)
 
 
+def write_aggregate(stats, path):
+    """CSV com a média e o desvio do GE entre seeds, uma linha por (treino, teste, K).
+    row e col numeram as configurações em ordem alfabética, para o pgfplots desenhar a matriz."""
+    names = sorted({k[1] for k in stats})
+    index = {n: i for i, n in enumerate(names)}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["train", "test", "k", "row", "col", "ge_mean", "ge_std", "seeds"])
+        for (a, b, k), (mean, std, n) in sorted(stats.items(), key=lambda kv: (kv[0][2], kv[0][0], kv[0][1])):
+            w.writerow([a, b, k, index.get(a, ""), index[b], f"{mean:.4f}", f"{std:.4f}", n])
+
+
+def write_rows(path, header, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(header)
+        w.writerows(rows)
+
+
+def h2_rows(stats):
+    """Uma linha por configuração de treino A: GE ao trocar só o compilador (mesmo nível), GE médio ao
+    trocar só o nível (mesmo compilador) e o GE de cada uma dessas quatro trocas (l1..l4)."""
+    names = sorted({k[1] for k in stats})
+    rows = []
+    for i, a in enumerate(names):
+        comp = [stats[a, b, 0][0] for b in names if split(b)[0] != split(a)[0] and split(b)[1] == split(a)[1]]
+        lvl = [stats[a, b, 0][0] for b in names if split(b)[0] == split(a)[0] and b != a]
+        rows.append([i, a, f"{comp[0]:.4f}", f"{np.mean(lvl):.4f}"] + [f"{v:.4f}" for v in lvl])
+    return ["idx", "train", "comp", "lvl_mean", "l1", "l2", "l3", "l4"], rows
+
+
+def h3_rows(loo, matrix):
+    """Uma linha por configuração atacada B: GE do perfil misturado, média e melhor dos nove perfis únicos."""
+    names = sorted({k[1] for k in loo})
+    rows = []
+    for i, b in enumerate(names):
+        single = [matrix[a, b, 0][0] for a in names if a != b]
+        rows.append([i, b, f"{loo['outras', b, 0][0]:.4f}", f"{np.mean(single):.4f}", f"{min(single):.4f}"])
+    return ["idx", "test", "mixed", "single_mean", "single_best"], rows
+
+
 def main():
-    for p in map(Path, sys.argv[1:]):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("csv", nargs="+", type=Path)
+    ap.add_argument("--paper-dir", type=Path, help="grava aqui os CSVs agregados (matriz, H1, H2, H3) que o paper lê")
+    ap.add_argument("--no-png", action="store_true", help="não regera o heatmap PNG")
+    args = ap.parse_args()
+
+    for p in args.csv:
+        where = f"{p.parent.parent.name}/{p.parent.name}"
+        if p.stem.startswith("similarity"):
+            # similarity.py importa este módulo, então a importação fica aqui dentro
+            from similarity import partial_spearman, spearman
+            rows = list(csv.DictReader(open(p)))
+            sim, ge, dist = (np.array([float(r[c]) for r in rows]) for c in ("similarity", "ge", "level_dist"))
+            print(f"\n### {where}/{p.stem}\n\nSpearman(sim, GE) = {spearman(sim, ge):.3f}; "
+                  f"parcial = {partial_spearman(sim, ge, dist):.3f}; n = {len(rows)}")
+            if args.paper_dir:
+                base = args.paper_dir / f"{p.parent.parent.name}_{p.parent.name}_{p.stem}"
+                write_rows(base.with_suffix(".csv"), ["train", "test", "similarity", "level_dist", "ge"],
+                           [[r["train"], r["test"], r["similarity"], r["level_dist"], r["ge"]] for r in rows])
+                write_rows(base.with_name(base.name + "_stats.csv"), ["rho", "rho_partial", "n"],
+                           [[f"{spearman(sim, ge):.4f}", f"{partial_spearman(sim, ge, dist):.4f}", len(rows)]])
+            continue
         stats = summarize(p)
         n = max(v[2] for v in stats.values())
         where = f"{p.parent.parent.name}/{p.parent.name}"
         print(f"\n### {where}/{p.stem} ({n} seed{'s' if n > 1 else ''})\n")
+        if args.paper_dir:
+            out = args.paper_dir / f"{p.parent.parent.name}_{p.parent.name}_{p.stem}.csv"
+            write_aggregate(stats, out)
+            print(f"agregado: {out}\n")
+            if p.stem.startswith("matrix"):
+                write_rows(out.with_name(out.stem + "_h2.csv"), *h2_rows(stats))
+            elif p.stem.startswith("loo"):
+                matrix = summarize(p.with_name(p.name.replace("loo", "matrix", 1)))
+                write_rows(out.with_name(out.stem + "_h3.csv"), *h3_rows(stats, matrix))
         if p.stem.startswith("matrix"):
             names, table = matrix_table(stats)
             print(table)
-            png = p.with_suffix(".png")
-            heatmap(stats, names, f"{where} · {p.stem} · média de {n} seed(s)", png)
-            print(f"\nheatmap: {png}")
+            if not args.no_png:
+                png = p.with_suffix(".png")
+                heatmap(stats, names, f"{where} · {p.stem} · média de {n} seed(s)", png)
+                print(f"\nheatmap: {png}")
             print("\n" + h2(stats))
         elif p.stem.startswith("loo"):
             print(h3(stats, summarize(p.with_name(p.name.replace("loo", "matrix", 1)))))

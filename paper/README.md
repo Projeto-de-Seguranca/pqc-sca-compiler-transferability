@@ -1,22 +1,34 @@
-# Artigo (issue #13)
+# Paper
 
-Rascunho em `main.tex`, com as referências em `../refs/refs.bib`. As figuras vêm direto de `../data/results/`.
+Source in `main.tex`, bibliography in `../refs/refs.bib`, SBC layout from `sbc-template.sty` and `sbc.bst`.
 
-## Formato SBC
+## Figures and tables
 
-O template oficial é distribuído pelo Overleaf ("SBC Conferences Template"). Para o formato final, copie `sbc-template.sty` e `sbc.bst` para esta pasta. Sem eles, o `main.tex` compila com um formato simples, só para revisar o conteúdo.
+The files in `figures/` and `tables/tab_*.tex` are generated from `../data/results/`. Do not edit them by hand.
 
-## Compilar
+```sh
+cd code
+uv run make_paper_figures.py --results ../data/results --out ../paper
+```
+
+`tables/related_works.tex` and `diagrams/` are written by hand.
+
+## Build
+
+Needs `latexmk` with `-shell-escape` (`standalone` builds the diagrams and the matrix figure when their PDF is missing).
 
 ```sh
 cd paper
-pdflatex main && bibtex main && pdflatex main && pdflatex main
+latexmk -pdf -shell-escape main.tex
 ```
 
-Também dá para subir as pastas `paper/`, `refs/` e `data/results/` no Overleaf.
+After editing a file in `diagrams/`, delete its PDF so that it is built again.
 
-## Pendências marcadas com TODO no texto
+`tectonic -X compile main.tex` also works; it typesets the diagrams inline.
 
-- Trabalhos relacionados completos e dados das referências `TODO-*` (issue #7).
-- Modelo de ameaça na metodologia (issue #9).
-- Resultados com CNN e tabela de ajuste fino com 3 sementes.
+Without a local TeX installation, from the repository root:
+
+```sh
+printf 'FROM texlive/texlive:latest-medium\nRUN tlmgr install standalone pgfplots placeins currfile gincltex filemod preview titlesec caption etoolbox times helvetic courier psnfss\n' | docker build -t paper-tex -
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/w -w /w/paper paper-tex latexmk -pdf -shell-escape main.tex
+```
