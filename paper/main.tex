@@ -1,7 +1,6 @@
-% Artigo no modelo SBC (issue #13). Rascunho gerado a partir de code/README.md.
-% Para o formato oficial, coloque sbc-template.sty e sbc.bst nesta pasta
-% (baixe do template "SBC Conferences Template" no Overleaf). Sem eles, o
-% documento compila com um formato simples, só para revisar o conteúdo.
+% SBC-format paper. sbc-template.sty and sbc.bst give the official layout;
+% without them the document compiles with a simple fallback layout.
+\PassOptionsToPackage{hyphens}{url} % lets the repository URL break
 \documentclass[12pt]{article}
 
 \IfFileExists{sbc-template.sty}{\usepackage{sbc-template}}{%
@@ -9,28 +8,40 @@
   \newcommand{\address}[1]{\date{\small ##1}}
   \newenvironment{resumo}{\renewcommand{\abstractname}{Resumo}\begin{abstract}}{\end{abstract}}
 }
-\usepackage{amssymb}
-\usepackage{booktabs}
 \usepackage{placeins}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-% shortcut: sem o pacote de português instalado, compila com hifenização em inglês; no Overleaf vale brazil
-\IfFileExists{brazil.ldf}{\usepackage[brazil]{babel}}{\usepackage[english]{babel}}
+% Portuguese hyphenation for the Resumo, when the language file is installed
+\IfFileExists{brazil.ldf}{\usepackage[brazil,english]{babel}}{\usepackage[english]{babel}}
 \usepackage{graphicx,url,booktabs,array,amsmath,amssymb}
 \usepackage{xcolor}
 \usepackage{tikz}
 \usetikzlibrary{positioning,fit,arrows.meta,backgrounds,calc,shapes.geometric}
-\usepackage{standalone} % \includestandalone: lê diagrams/*.tex direto
-\graphicspath{{../data/results/}}
+\usepackage{iftex}
+% \includestandalone for diagrams/ and figures/. Tectonic (XeTeX) cannot run pdflatex from
+% inside the build, so there the sources are typeset inline.
+\ifXeTeX
+  \usepackage{standalone}
+  \catcode`š=13 \protected\def š{\v{s}}% this letter is missing from the T1 fonts under XeTeX
+\else
+  \usepackage[mode=buildmissing]{standalone}
+\fi
 
 \sloppy
 
-\title{Transferibilidade de modelos de \textit{deep learning} em ataques de canal lateral ao ML-KEM sob diferentes compiladores e níveis de otimização}
+\title{Transferability of Deep Learning Models in Side-Channel Attacks on ML-KEM across Compilers and Optimization Levels}
 
-\author{Analice\inst{1}, Nathan\inst{1}, Otávio\inst{1}, Raylandson\inst{1}, Saymmon\inst{1}}
+\author{Analice Silva\inst{1}, Nathan Edhuardo Cavalcanti dos Santos\inst{1},\\
+  José Otávio Timóteo de Souza\inst{1}, Raylandson Cesário Silva\inst{1},\\
+  David Saymmon dos Santos Felipe\inst{1}}
 
+\providecommand{\email}[1]{\\\texttt{#1}} % only used without sbc-template
 \address{Universidade Federal do Agreste de Pernambuco (UFAPE)\\
-  Garanhuns -- PE -- Brasil}
+  Garanhuns -- PE -- Brazil
+  \email{analiceds.nascimento@gmail.com, nathan.edhuardo@ufape.edu.br}
+  \email{otavio.timoteo@ufape.edu.br, raylandson.cesario@ufape.edu.br}
+  \email{david.saymmon@ufape.edu.br}
+}
 
 \providecommand{\inst}[1]{\textsuperscript{#1}}
 
@@ -38,28 +49,28 @@
 
 \maketitle
 
-{\renewcommand{\abstractname}{Abstract}% sem isso o babel brazil chamaria os dois de Resumo
 \begin{abstract}
-Profiled side-channel attacks on ML-KEM are usually evaluated with the same binary for profiling and attack. This work measures whether a profile transfers to the same code compiled differently, using simulated traces of 40 binaries (GCC and Clang, -O0 to -Os, Cortex-M4 and x86-64) attacked by an MLP and a CNN. Transfer only works between configurations that generate nearly identical code, and changing the optimization level breaks the attack as much as changing the compiler. The similarity of the executed instructions correlates with transfer (Spearman from $-0.63$ to $-0.74$ for the encoding). Mixed training and preprocessing do not recover the attack; fine-tuning with 2000 target traces beats training from scratch in at least 88 of 90 pairs.
-\end{abstract}}
+Do deep learning side-channel profiles transfer between builds of the same code? We use simulated power traces of two Kyber routines in ten compiler configurations (GCC and Clang, five optimization levels). On Cortex-M4, only 8 and 2 of 90 configuration pairs transfer, none between compilers. We find no support that changing the compiler hurts more than changing the level, or that mixed training beats the best single profile. Fine-tuning with 2\,000 labeled target traces recovers all pairs of one routine and 20 of 90 of the other. These results come from simulation, not measured devices.
+\end{abstract}
 
 \begin{resumo}
-Ataques de canal lateral perfilados com \textit{deep learning} recuperam a mensagem do ML-KEM com um único traço, mas costumam ser avaliados com o mesmo binário no perfilamento e no ataque, embora o atacante raramente saiba como o alvo foi compilado. Este trabalho investiga se um perfil treinado em um compilador e nível de otimização transfere para o mesmo código-fonte compilado de outra forma. Duas rotinas do ML-KEM, a codificação da mensagem em um polinômio e a sua decodificação, são compiladas com GCC e Clang, de -O0 a -Os, para Cortex-M4 e x86-64 (40 binários), e seus traços de potência, simulados por emulação com um modelo de vazamento de Hamming, são atacados com um MLP e uma CNN, medindo-se a \textit{guessing entropy}. A transferência só funciona entre configurações que geram código quase idêntico: fora delas, trocar o nível de otimização quebra o ataque tanto quanto trocar de compilador, sem efeito consistente de um sobre o outro (na codificação, no Cortex-M4, trocar o compilador degrada mais em 5 de 10 configurações). Na codificação, a similaridade das instruções executadas se correlaciona com o sucesso da transferência (Spearman $\rho$ de $-0{,}63$ a $-0{,}74$). O treino com configurações misturadas e o pré-processamento não recuperam o ataque em código novo. O ajuste fino com 2000 traços rotulados do alvo supera o treino do zero com os mesmos traços em pelo menos 88 de 90 pares, e recupera o ataque por completo na codificação e só em parte na decodificação.
+\IfFileExists{brazil.ldf}{\selectlanguage{brazil}}{}%
+Perfis de ataques de canal lateral com \textit{deep learning} transferem entre compilações diferentes do mesmo código? Usamos traços de potência simulados de duas rotinas do Kyber em dez configurações (GCC e Clang, cinco níveis de otimização). No Cortex-M4, só 8 e 2 de 90 pares de configurações transferem, nenhum entre compiladores. Não encontramos apoio para que trocar o compilador prejudique mais que trocar o nível, nem para que o treino misto supere o melhor perfil único. O ajuste fino com 2\,000 traços rotulados do alvo recupera todos os pares de uma rotina e 20 de 90 da outra. Os resultados vêm de simulação, não de medições.
 \end{resumo}
 
 % ---------------------------------------------------------------------------
 
-\section{Introdução}
+\section{Introduction}
 
-A criptografia pós-quântica (PQC) busca desenvolver mecanismos criptográficos capazes de resistir a ataques realizados por computadores quânticos. Nesse contexto, o \textit{Module-Lattice-Based Key-Encapsulation Mechanism} (ML-KEM), padronizado pelo National Institute of Standards and Technology (NIST) como FIPS 203~\cite{fips203}, constitui um dos principais mecanismos dessa nova geração de algoritmos. Entretanto, mesmo quando os algoritmos apresentam segurança do ponto de vista matemático, suas implementações em dispositivos embarcados podem apresentar vulnerabilidades relacionadas ao vazamento de informações durante a execução. Os ataques de canal lateral (\textit{Side-Channel Analysis} -- SCA) exploram características físicas, como o consumo de energia, para obter informações sensíveis. Entre essas técnicas, destacam-se os ataques perfilados com \textit{deep learning} (DL-SCA), que utilizam modelos de aprendizado profundo para identificar padrões nos traços de potência e recuperar informações secretas. Kuo et al.~\cite{kuo2026}, por exemplo, demonstram a recuperação de mensagens do ML-KEM a partir de um único traço de potência, evidenciando os riscos dessas técnicas para implementações embarcadas.
+Post-quantum cryptography (PQC) aims to develop cryptographic mechanisms that resist attacks by quantum computers. In this context, the Module-Lattice-Based Key-Encapsulation Mechanism (ML-KEM), standardized by the National Institute of Standards and Technology (NIST) as FIPS 203~\cite{fips203}, is one of the main mechanisms of this new generation of algorithms. However, even when the algorithms are mathematically secure, their implementations on embedded devices may leak information during execution. Side-channel analysis (SCA) exploits physical characteristics, such as power consumption, to obtain sensitive information. Among these techniques are profiled attacks with deep learning (DL-SCA), which use deep models to identify patterns in power traces and recover secrets. Kuo et al.~\cite{kuo2026}, for example, demonstrate the recovery of ML-KEM messages from a single power trace, which shows the risk that these techniques pose to embedded implementations.
 
-Apesar dos avanços na aplicação de DL-SCA contra algoritmos de criptografia pós-quântica, a transferência de modelos entre diferentes configurações de compilação ainda é pouco explorada. Kuo et al.~\cite{kuo2026} e Ninan et al.~\cite{ninan2024} investigam a portabilidade de modelos entre dispositivos e condições de aquisição, mantendo o binário utilizado no perfilamento. Durfors et al.~\cite{durfors2026}, por sua vez, analisam como as flags de otimização do GCC afetam o vazamento de informações em implementações do ML-KEM, mas não avaliam o comportamento de modelos treinados diante dessas alterações. Para o AES, Wang C. et al.~\cite{TODO-wangc2023} apresentam evidências de que mudanças no nível de otimização podem degradar o desempenho dos ataques. Além disso, o caso conhecido como \textit{clangover}~\cite{clangover} demonstrou que alterações introduzidas pelo compilador podem até mesmo gerar desvios dependentes do segredo na implementação de referência do Kyber. Embora esses trabalhos evidenciem a influência dos dispositivos e das configurações de compilação sobre os ataques de canal lateral, permanece em aberto como a mudança de compilador ou de nível de otimização afeta a transferência de modelos de DL-SCA contra o ML-KEM, bem como se essas alterações provocam impactos comparáveis no desempenho dos ataques.
+Despite the advances in DL-SCA against post-quantum algorithms, the transfer of models between compilation configurations is still little explored. Kuo et al.~\cite{kuo2026} and Ninan et al.~\cite{ninan2024} investigate the portability of models across devices and acquisition conditions, keeping the binary used for profiling. Durfors et al.~\cite{durfors2026} analyze how GCC optimization flags affect leakage in ML-KEM implementations, but do not evaluate the behavior of trained models under these changes. For AES, C.\ Wang et al.~\cite{wang2023portability} present evidence that changing the optimization level can degrade attacks. Moreover, the case known as \emph{clangover}~\cite{clangover} showed that changes introduced by the compiler can even create secret-dependent branches in the Kyber reference implementation. Although these works show that devices and compilation settings influence side-channel attacks, it remains open how changing the compiler or the optimization level affects the transfer of DL-SCA models against ML-KEM, and whether the two changes have comparable effects.
 
-Essa lacuna é relevante porque, na prática, um atacante pode dispor de um dispositivo de referência para realizar o perfilamento, mas desconhecer o compilador e as opções de otimização utilizados na construção do firmware-alvo. Caso o modelo não seja transferível entre essas configurações, será necessário realizar novos perfilamentos ou obter traços do próprio dispositivo-alvo, aumentando o custo do ataque. Por outro lado, se a transferência for possível, um único perfil poderá ser utilizado contra diferentes binários do mesmo algoritmo. Além disso, compreender a relação entre as instruções geradas pelos compiladores e o desempenho dos ataques permite avaliar melhor a robustez das implementações de PQC. Dessa forma, este estudo busca contribuir para a compreensão da influência das configurações de compilação sobre a segurança de implementações do ML-KEM, investigando também estratégias que possam reduzir a perda de desempenho dos ataques diante dessas variações.
+This gap matters because, in practice, an attacker may have a reference device for profiling but not know the compiler and optimization options used to build the target firmware. If a model does not transfer between these configurations, the attacker needs new profiles or traces from the target device, which increases the cost of the attack. If it does, a single profile can be used against different binaries of the same algorithm. Understanding the relation between the generated instructions and attack performance also helps to assess the robustness of PQC implementations. This study therefore contributes to the understanding of how compilation settings influence the security of ML-KEM implementations, and also investigates strategies that could reduce the loss of performance caused by these variations.
 
-O objetivo geral deste trabalho é quantificar o efeito de diferentes compiladores e níveis de otimização sobre a transferibilidade de modelos de \textit{deep learning} em ataques de canal lateral contra implementações do ML-KEM. Como objetivos específicos, busca-se compilar rotinas do algoritmo em diferentes configurações de compilação, gerar traços de potência simulados, treinar modelos de ataque e avaliar a transferência entre as configurações por meio de matrizes de treino e teste. Também se pretende relacionar as diferenças nas sequências de instruções executadas com a degradação do desempenho dos ataques e avaliar estratégias para recuperar a transferência, considerando o custo adicional para o atacante. A investigação é orientada por quatro perguntas de pesquisa: \textbf{(PP1)} em que medida o desempenho de um modelo de DL-SCA treinado em uma configuração se degrada ao atacar traços do mesmo código do ML-KEM compilado com outro nível de otimização do mesmo compilador? \textbf{(PP2)} em que medida o desempenho é afetado pela mudança de compilador, mantendo-se constante o nível de otimização? \textbf{(PP3)} qual é a relação entre a similaridade das sequências de instruções executadas e a degradação do desempenho na transferência? e \textbf{(PP4)} em que medida as técnicas de alinhamento dos traços, pré-processamento e treinamento com configurações mistas recuperam o desempenho perdido? A partir dessas questões, são estabelecidas três hipóteses: \textbf{(H1)} a \textit{guessing entropy} na transferência aumenta à medida que diminui a similaridade entre as sequências de instruções executadas, mesmo controlando pela distância entre os níveis de otimização; \textbf{(H2)} a mudança de compilador, mantendo-se o mesmo nível de otimização, eleva a \textit{guessing entropy} mais do que a mudança de nível de otimização dentro do mesmo compilador; e \textbf{(H3)} um modelo treinado com traços de várias configurações apresenta menor \textit{guessing entropy} em uma configuração não vista durante o treinamento do que modelos treinados em uma única configuração, considerando o mesmo número total de traços de treinamento.
+The general objective of this work is to quantify the effect of different compilers and optimization levels on the transferability of deep learning models in side-channel attacks against ML-KEM implementations. The specific objectives are to compile routines of the algorithm in different configurations, generate simulated power traces, train attack models and evaluate transfer between configurations with train--test matrices. We also relate differences in the executed instruction sequences to the degradation of the attack, and evaluate strategies to recover transfer, considering the additional cost for the attacker. Four research questions guide the investigation: \textbf{(RQ1)} to what extent does the performance of a DL-SCA model trained on one configuration degrade when attacking traces of the same code compiled with another optimization level of the same compiler? \textbf{(RQ2)} to what extent is performance affected by changing the compiler at the same optimization level? \textbf{(RQ3)} what is the relation between the similarity of the executed instruction sequences and the degradation of performance under transfer? and \textbf{(RQ4)} to what extent do trace alignment, pre-processing and training on mixed configurations recover the lost performance? From these questions we state three hypotheses: \textbf{(H1)} the guessing entropy under transfer increases as the similarity between the executed instruction sequences decreases, even when controlling for the distance between optimization levels; \textbf{(H2)} changing the compiler at the same optimization level increases the guessing entropy more than changing the optimization level within the same compiler; and \textbf{(H3)} a model trained on traces of several configurations has a lower guessing entropy on a configuration not seen during training than models trained on a single configuration, for the same total number of training traces.
 
-O restante deste artigo está organizado da seguinte forma: a Seção 2 apresenta os trabalhos relacionados; a Seção 3 descreve a metodologia experimental, incluindo as configurações de compilação, a geração dos traços e os modelos utilizados; a Seção 4 apresenta os resultados e suas respectivas análises; a Seção 5 discute os resultados e as ameaças à validade; por fim, a Seção 6 apresenta as conclusões e possibilidades de trabalhos futuros.
+The rest of this paper is organized as follows: Section~\ref{sec:related} presents related work; Section~\ref{sec:methodology} describes the experimental methodology, including the compilation configurations, trace generation and models; Section~\ref{sec:results} presents and analyzes the results; Section~\ref{sec:discussion} discusses them and the threats to validity; and Section~\ref{sec:conclusion} presents conclusions and future work.
 
 % ---------------------------------------------------------------------------
 \section{Related Work}
@@ -67,17 +78,17 @@ O restante deste artigo está organizado da seguinte forma: a Seção 2 apresent
 
 The related literature covers three main areas: machine-learning side-channel attacks on lattice-based schemes, portability of deep-learning attacks, and the effect of compilation on leakage. Table~\ref{tab:related} compares these works with the present study.
 
-Profiled machine-learning attacks have been demonstrated against ML-KEM, its predecessor Kyber and Dilithium on ARM Cortex-M4 microcontrollers. Kuo et al.\ recover the 32-byte message of an embedded ML-KEM from a single power trace and test the attack, without retraining, on three additional STM32F415 devices, where byte-level accuracy stays high but full-message recovery is more sensitive to the device \cite{kuo2026}. R.\ Wang et al.\ attack the secret-key unpacking of Dilithium-2 with a profiled neural network; assuming the low bits of the public vector are known, they recover the full secret vector with probability 9\% from a single trace captured on a device other than the profiling ones \cite{wang2024dilithium}. Ravi et al.\ propose a blind attack on Kyber, which needs no access to the ciphertexts, based on a Random Forest Hamming-weight classifier. They recover the first 20 coefficients of an unknown key in practice, and report that full-key recovery is feasible with a few hundred to a few thousand traces if the classifier is accurate enough \cite{ravi2024blind}. Kuo et al.\ and R.\ Wang et al.\ report builds with \texttt{-O3}, and Ravi et al.\ analyze \texttt{-O0} and \texttt{-O3} implementations of the reference code. In the studies examined here, no model trained on one build is tested on another.
+Profiled machine-learning attacks have been demonstrated against ML-KEM, its predecessor Kyber and Dilithium on ARM Cortex-M4 microcontrollers. Kuo et al.\ recover the 32-byte message of an embedded ML-KEM from a single power trace and test the attack, without retraining, on three additional STM32F415 devices, where byte-level accuracy stays high but full-message recovery is more sensitive to the device \cite{kuo2026}. R.\ Wang et al.\ attack the secret-key unpacking of Dilithium-2 with a profiled neural network; assuming the low bits of the public vector are known, they recover the full secret vector with probability 9\% from a single trace captured on a device other than the profiling ones \cite{wang2024}. Ravi et al.\ propose a blind attack on Kyber, which needs no access to the ciphertexts, based on a Random Forest Hamming-weight classifier. They recover the first 20 coefficients of an unknown key in practice, and report that full-key recovery is feasible with a few hundred to a few thousand traces if the classifier is accurate enough \cite{ravi2023}. Kuo et al.\ and R.\ Wang et al.\ report builds with \texttt{-O3}, and Ravi et al.\ analyze \texttt{-O0} and \texttt{-O3} implementations of the reference code. In the studies examined here, no model trained on one build is tested on another.
 
 Ninan et al.\ build a large EM dataset on AES-128 and compare pre-processing and unsupervised domain adaptation methods across devices, keys and probe positions, finding that no method is best everywhere \cite{ninan2024}. C.\ Wang et al.\ study software discrepancies on AES-128 power traces, using one GCC cross-compiler per platform \cite{wang2023portability}. When training and test traces come from different optimization levels (\texttt{-Os}, \texttt{-O1}, \texttt{-O2}, \texttt{-O3}), a CNN does not recover the key with the same points of interest. On the STM32 target, adjusting them helps for \texttt{-O1} and \texttt{-O2} but not for \texttt{-O3}; domain adaptation does not improve the result, and training with traces from several levels recovers the key. The level \texttt{-O0} is not among those evaluated.
 
 Compiler optimizations can alter instruction sequences and other implementation details that affect side-channel leakage. Olekšák and Miškovský measure the effect of GCC optimization levels and individual flags on the power leakage of SipHash \cite{oleksak2024}. Durfors et al., who identify that study as the closest prior work, evaluate 245 GCC optimization flags across five optimization levels on the ML-KEM inverse NTT, running on a Cortex-M4, and measure leakage with Welch's $t$-test \cite{durfors2026}. They show that small changes in the generated assembly can change the leakage, and relate the differences to register allocation, frame-pointer elimination, inlining and instruction scheduling. For timing leakage, a trace-based analysis of hardened libraries found compiler-introduced secret-dependent operations on several architectures \cite{schneider2024}, and the optimization passes responsible have been identified in GCC and LLVM \cite{geimer2025}. In the studies examined here, these works measure leakage or detect violations, but do not evaluate learning-based attacks.
 
-The reviewed studies leave a specific gap: attacks on lattice-based schemes evaluate each build separately, portability studies address mostly hardware, and transfer across optimization levels has been evaluated only for AES-128 with GCC cross-compilers. The compiler study on ML-KEM measures leakage without training models. We did not find an evaluation of how a deep-learning model transfers between builds from different compilers or across optimization levels on a post-quantum implementation. This work evaluates both for ML-KEM, using GCC and Clang and levels \texttt{-O0} to \texttt{-O3} and \texttt{-Os}.
+The reviewed studies leave a specific gap: attacks on lattice-based schemes evaluate each build separately, portability studies address mostly hardware, and transfer across optimization levels has been evaluated only for AES-128 with GCC cross-compilers. The compiler study on ML-KEM measures leakage without training models. We did not find an evaluation of how a deep-learning model transfers between builds from different compilers or across optimization levels on a post-quantum implementation. This work evaluates both on Kyber routines (\texttt{poly\_frommsg} and \texttt{poly\_tomsg}) with simulated traces, not on complete ML-KEM implementations with measured traces, using GCC and Clang and levels \texttt{-O0} to \texttt{-O3} and \texttt{-Os}.
 
 \input{tables/related_works}
 
-\FloatBarrier % impede que a tabela passe para a próxima seção
+\FloatBarrier % keep the table inside this section
 
 % ---------------------------------------------------------------------------
 
@@ -95,7 +106,7 @@ Figure~\ref{fig:architecture} illustrates the experimental procedure. Each routi
 
 \subsection{Threat Model}
 
-We consider a profiled, single-trace attack following Kuo et al.~\cite{TODO-kuo2026}. The attacker targets a routine in a Kyber/ML-KEM implementation~\cite{fips203} that processes the 32-byte message $m$, from which the shared key is derived. The attacker knows the routine's source code, since reference implementations are public, and has access to a profiling device with controlled inputs and labels. However, the attacker does not know which compiler or optimization level was used to build the target firmware. Thus, the profiling and target configurations may differ. The attacker observes one power trace and must recover the byte of $m$ that leaks in it. We assume no countermeasures, such as masking or shuffling. In the mitigation experiments, the attacker may also train on multiple configurations or use $K$ labeled or unlabeled traces from the target configuration. Hardware differences between devices are outside the scope of this study.
+We consider a profiled, single-trace attack following Kuo et al.~\cite{kuo2026}. The attacker targets a routine in a Kyber/ML-KEM implementation~\cite{fips203} that processes the 32-byte message $m$, from which the shared key is derived. The attacker knows the routine's source code, since reference implementations are public, and has access to a profiling device with controlled inputs and labels. However, the attacker does not know which compiler or optimization level was used to build the target firmware. Thus, the profiling and target configurations may differ. The attacker observes one power trace and must recover the byte of $m$ that leaks in it. We assume no countermeasures, such as masking or shuffling. In the mitigation experiments, the attacker may also train on multiple configurations or use $K$ labeled or unlabeled traces from the target configuration. Hardware differences between devices are outside the scope of this study.
 
 \subsection{Targets and Configurations}
 
@@ -188,7 +199,7 @@ Three mitigations are applied to the transfer matrix:
 \begin{itemize}
     \item \emph{jitter} added to training and test traces as data augmentation;
     \item \emph{realignment} of each trace by cross-correlation with a single reference, the mean of the first 1\,000 training traces of all ten configurations, using a maximum lag equal to the jitter (20 when no jitter is applied);
-    \item \emph{pre-processing} using three techniques evaluated by Ninan et al.~\cite{TODO-ninan2024}: the magnitude of the discrete Fourier transform (DFT), 50 principal components (PCA) fitted on the training traces, and normalization of the test traces of each configuration with the per-sample mean $\mu_{B,t}$ and standard deviation $\sigma_{B,t}$ of that same test set, $\hat{x}_{t}=(x_{t}-\mu_{B,t})/\sigma_{B,t}$ (MVN), which uses no labels. We ran these only with the MLP.
+    \item \emph{pre-processing} using three techniques evaluated by Ninan et al.~\cite{ninan2024}: the magnitude of the discrete Fourier transform (DFT), 50 principal components (PCA) fitted on the training traces, and normalization of the test traces of each configuration with the per-sample mean $\mu_{B,t}$ and standard deviation $\sigma_{B,t}$ of that same test set, $\hat{x}_{t}=(x_{t}-\mu_{B,t})/\sigma_{B,t}$ (MVN), which uses no labels. We ran these only with the MLP.
 \end{itemize}
 
 Fine-tuning is evaluated in a separate experiment, with both models. For each pair $(A,B)$ with $A\neq B$, $f_A$ is adjusted with $K\in\{100,500,2000\}$ labeled traces from $\mathcal{D}^{\mathrm{tr}}_{B}$ and compared with a model trained from scratch on the same $K$ traces. Normalization is recomputed on these traces, and 10\% of them are held out for early stopping, which here monitors the validation loss for both models.
@@ -232,123 +243,105 @@ Each hypothesis is evaluated separately for each routine and architecture, and i
 All comparisons are descriptive: we report means, medians and counts without significance tests.
 
 % ---------------------------------------------------------------------------
-\section{Resultados}
+% ---------------------------------------------------------------------------
+\section{Results}
+\label{sec:results}
 
-\subsection{PP1, PP2 e H2: a transferência quebra entre famílias de código}
+Unless stated otherwise, results are for the Cortex-M4 with the MLP, noise $\sigma=1$ and no jitter. A pair $(A,B)$, $A\neq B$, \emph{transfers} when $G_{A,B}<10$ (Section~\ref{sec:methodology}). Tables show means over three seeds; the median standard deviation across seeds of an off-diagonal cell is 2.9 for the message-to-polynomial routine and 8.2 for the polynomial-to-message routine. Table~\ref{tab:hypotheses} gives the outcome of each success criterion, and the subsections follow the research questions. The x86-64 columns are exploratory: there H1 is met for both routines, H2 is not met for either, and H3, run only for the message-to-polynomial routine, is not met.
+
+\input{tables/tab_hypotheses}
+
+\subsection{Transfer across configurations (RQ1, RQ2, H2)}
+
+Figure~\ref{fig:matrix-results} shows the transfer matrices. On the diagonal the mean GE is 0.0 for the message-to-polynomial routine and 6.2 for the polynomial-to-message routine, although in the latter three configurations stay above 10 even without transfer (GCC \texttt{-O3}, Clang \texttt{-O2} and \texttt{-O3}). Off the diagonal the attack rarely works: 8 of 90 pairs transfer for the first routine and 2 of 90 for the second. In the first, the transferring pairs are Clang \texttt{-O1}$\leftrightarrow$\texttt{-Os} and \texttt{-O2}$\leftrightarrow$\texttt{-O3}, whose executed instructions are identical ($s=1$), and four GCC pairs among \texttt{-O1}, \texttt{-O2} and \texttt{-Os} ($s$ from 0.61 to 0.85). In the second, only Clang \texttt{-O1}$\leftrightarrow$\texttt{-Os} transfers, and no other configuration attacks GCC \texttt{-Os}, the only binary that uses a division instruction (lowest GE 104.6). No transfer crosses compilers. With the CNN, 7 and 2 pairs transfer.
 
 \begin{figure}[ht]
 \centering
-\includegraphics[width=.8\textwidth]{frommsg/m4/matrix_s1_j0.png}
-\caption{GE da transferência de \texttt{poly\_frommsg} no Cortex-M4 (MLP, $\sigma=1$, média de 3 sementes). Linhas: configuração de perfilamento; colunas: configuração atacada.}
-\label{fig:frommsg}
+\includestandalone{figures/matrix_results}
+\caption{Transfer matrices on the Cortex-M4. Rows are the profiling configuration and columns the attacked configuration (G: GCC, C: Clang); each cell is the GE.}
+\label{fig:matrix-results}
 \end{figure}
 
-Na própria configuração, todos os binários escalares têm o byte recuperado com um traço (GE $\approx 0$; Figura~\ref{fig:frommsg}). Fora dela, a transferência só funciona dentro de grupos de configurações que geram código quase igual:
-\{GCC -O1, -O2, -Os\} (GE de 0,5 a 6 em quatro dos seis sentidos; de -O2 ou -Os para -O1, GE de 62 a 65),
-\{Clang -O1, -Os\} e
-\{Clang -O2, -O3\}.
-Entre grupos, o GE fica entre 60 e 133. Fora desses grupos, trocar a flag no mesmo compilador quebra o ataque tanto quanto trocar de compilador.
+H2 asks whether changing the compiler degrades the attack more than changing the level. Figure~\ref{fig:h2} compares the GE over $P_{\mathrm{comp}}$ and $P_{\mathrm{lvl}}$. \textbf{H2 is not met for the message-to-polynomial routine.} The mean GE is 95.8 over $P_{\mathrm{comp}}$ and 91.4 over $P_{\mathrm{lvl}}$, but the median is lower for compiler changes (98.2 against 116.4), and the compiler change is worse for only 5 of the 10 profiles. Separately from the criterion, transfers show a tendency: 0 of 10 pairs in $P_{\mathrm{comp}}$ against 8 of 40 in $P_{\mathrm{lvl}}$. For the polynomial-to-message routine the criterion is met on the three-seed means (mean 92.3 against 83.4, median 96.2 against 90.2, 6 of 10 profiles), with 0 of 10 and 2 of 40 transfers. This verdict holds in only one of the three seeds, so it is not robust, and we do not consider H2 supported. In answer to RQ1 and RQ2, both kinds of change usually break the attack.
 
-Em \texttt{poly\_tomsg} o efeito é mais forte: fora dos pares de código idêntico, o MLP consegue só transferências parciais (por exemplo, de GCC -Os para GCC -O3, GE 16, e de Clang -O0 para GCC -O1, GE 29). O binário GCC -Os, único que usa \texttt{udiv}, não é atacado por nenhum perfil de outra configuração (GE de 105 a 128). No x86-64 aparecem famílias diferentes. Em \texttt{poly\_frommsg}, \{Clang -O2, -O3\} transferem entre si (GE $\approx 2$), e o perfil Clang -O0 ataca o GCC -O0 (GE 2), mas não o contrário (GE 114). Há transferência parcial de GCC -O1 para -Os (GE 24) e de GCC -Os para -O2 (GE 22). Os demais pares ficam com GE de 100 a 134. Em \texttt{poly\_tomsg}, fora de Clang -O2 e -O3, que têm código idêntico e ficam no mesmo GE da própria configuração ($\approx 70$), nenhum perfil transfere (GE $\geq 117$).
-
-A CNN reproduz o mesmo padrão. Em \texttt{poly\_frommsg}, as mesmas famílias transferem. Em \texttt{poly\_tomsg} ela é ainda mais rígida que o MLP: fora dos pares de código idêntico, o GE fica entre 123 e 130. O \textit{pooling}, que dá alguma invariância a deslocamento, não compensa a mudança de código. O obstáculo não é o desalinhamento dos traços, e sim a mudança na sequência de operações.
-
-Para testar a H2, comparamos o GE dos 10 pares que trocam só o compilador (GCC -O$x$ $\leftrightarrow$ Clang -O$x$) com o dos 40 pares que trocam só o nível. A H2 não se confirma de forma consistente. Em \texttt{poly\_frommsg} no Cortex-M4 com $\sigma=1$, o GE médio é 95,8 trocando o compilador e 91,4 trocando o nível, e trocar o compilador degrada mais em só 5 das 10 configurações de perfilamento. Conforme o ruído, o jitter e o modelo, essa contagem vai de 3 a 7 de 10. Em \texttt{poly\_tomsg} no Cortex-M4 a tendência favorece a H2 (6, 9 e 7 de 10 com $\sigma=1$, com jitter e com a CNN), mas o GE é alto dos dois lados. No x86-64, a contagem é 8 de 10 em \texttt{poly\_frommsg} e 4 de 10 em \texttt{poly\_tomsg}. As duas trocas quebram o ataque quase sempre, e o que decide a transferência é o código gerado, não o tipo de troca.
-
-\subsection{PP3 e H1: similaridade do código executado}
-
-Para explicar a matriz, medimos a similaridade entre as sequências de mnemônicos das 400 instruções executadas de cada par de binários (razão do \texttt{difflib}) e a correlacionamos com o GE (Tabela~\ref{tab:sim}). Como a H1 pede o controle pela distância entre os níveis de otimização ($|$nível A $-$ nível B$|$, com -Os no nível 2, por ser o -O2 sem as otimizações que aumentam o código), também calculamos a correlação parcial de Spearman, que remove dos postos o efeito dessa distância. Em \texttt{poly\_frommsg} no Cortex-M4, a correlação de Spearman fica entre $-0{,}63$ e $-0{,}74$ em todas as condições de ruído, jitter e modelo, e os seis pares com similaridade $\geq 0{,}8$ transferem (GE $<10$). No x86-64 a correlação é parecida ($-0{,}67$), mas só dois dos seis pares muito similares transferem. Em \texttt{poly\_tomsg} a relação é mais fraca nas duas plataformas ($-0{,}17$ a $-0{,}48$). Similaridade alta é, portanto, necessária mas não suficiente: no x86-64, Clang -O1 e -Os executam 99\% dos mesmos mnemônicos em \texttt{poly\_tomsg} e mesmo assim não transferem. O controle pela distância entre níveis enfraquece pouco a correlação (por exemplo, de $-0{,}65$ para $-0{,}54$ em \texttt{poly\_frommsg} no Cortex-M4), o que sustenta a H1 nessa rotina. Comparar também os operandos piora a correlação (no Cortex-M4, de $-0{,}63$ a $-0{,}74$ para $-0{,}40$ a $-0{,}53$), o que sugere que importa mais a sequência de operações que os registradores e constantes exatos.
-
-\begin{table}[ht]
+\begin{figure}[ht]
 \centering
-\caption{Correlação de Spearman entre a similaridade do código executado e o GE (90 pares), simples ($\rho$) e parcial, controlando pela distância entre os níveis de otimização ($\rho_p$).}
-\label{tab:sim}
-\begin{tabular}{lccc}
-\toprule
-Alvo / arquitetura / condição & $\rho$ & $\rho_p$ & pares com sim. $\geq 0{,}8$ e GE $<10$ \\
-\midrule
-\texttt{frommsg} / M4 / $\sigma=1$          & $-0{,}65$ & $-0{,}54$ & 6 de 6 \\
-\texttt{frommsg} / M4 / $\sigma=1$, jitter  & $-0{,}71$ & $-0{,}62$ & 6 de 6 \\
-\texttt{frommsg} / M4 / $\sigma=2$          & $-0{,}68$ & $-0{,}58$ & 6 de 6 \\
-\texttt{frommsg} / M4 / $\sigma=4$          & $-0{,}63$ & $-0{,}52$ & 6 de 6 \\
-\texttt{tomsg} / M4 / $\sigma=1$            & $-0{,}17$ & $-0{,}13$ & 2 de 5 \\
-\texttt{tomsg} / M4 / $\sigma=1$, jitter    & $-0{,}33$ & $-0{,}33$ & 0 de 5 \\
-\texttt{frommsg} / M4 / $\sigma=1$ (CNN)    & $-0{,}69$ & $-0{,}60$ & 6 de 6 \\
-\texttt{frommsg} / M4 / $\sigma=1$, jitter (CNN) & $-0{,}74$ & $-0{,}65$ & 6 de 6 \\
-\texttt{tomsg} / M4 / $\sigma=1$ (CNN)      & $-0{,}48$ & $-0{,}42$ & 2 de 5 \\
-\texttt{frommsg} / x86 / $\sigma=1$         & $-0{,}67$ & $-0{,}67$ & 2 de 6 \\
-\texttt{tomsg} / x86 / $\sigma=1$           & $-0{,}42$ & $-0{,}35$ & 0 de 4 \\
-\bottomrule
-\end{tabular}
-\end{table}
+\includegraphics[width=\columnwidth]{figures/fig_h2_compiler_vs_level.pdf}
+\caption{H2: GE of each pair in $P_{\mathrm{comp}}$ (compiler changes) and $P_{\mathrm{lvl}}$ (level changes) for the four conditions. Bars mark the medians.}
+\label{fig:h2}
+\end{figure}
 
-\subsection{PP4 e H3: o que recupera o ataque, e a que custo}
+\subsection{Code similarity (RQ3, H1)}
 
-\textbf{Treino misturado.} Um perfil treinado com as outras nove configurações (cada uma com um bloco disjunto de mensagens) ataca bem, em \texttt{poly\_frommsg} no Cortex-M4, uma configuração que tem uma ``gêmea'' no treino (GE $\leq 1{,}1$ com o MLP), mas falha nas que geram código único: Clang -O0 (133), GCC -O0 (125) e GCC -O3 (140). A CNN dá o mesmo resultado. Em \texttt{poly\_tomsg}, nenhum binário GCC é atacado (GE $\geq 125$). Misturar configurações cobre o código já visto, mas não generaliza para código novo. Para testar a H3, comparamos o perfil misturado com os nove perfis de uma só configuração que atacam a mesma configuração de fora, com o mesmo total de 16\,000 traços de perfilamento. Em \texttt{poly\_frommsg} no Cortex-M4, o misturado vence a média dos perfis únicos em 7 de 10 configurações (8 com a CNN), mas vence o melhor perfil único em só 4 (2 com a CNN), e o melhor perfil só pode ser escolhido olhando o resultado. Em \texttt{poly\_tomsg}, ele vence a média em 4 de 10 e o melhor perfil em nenhuma. A H3 só vale em parte: o ganho vem de cobrir a ``gêmea'' da configuração de fora.
+Figure~\ref{fig:h1} plots GE against the similarity $s(A,B)$ of the executed code. For the message-to-polynomial routine, $\rho=-0.65$ and $\rho_{\delta}=-0.53$, so H1 is met, in all three seeds; all six pairs with $s\geq0.8$ transfer, and the correlation remains moderate after controlling for the distance between levels. Across the noise, jitter and model conditions, $\rho$ stays between $-0.63$ and $-0.74$. For the polynomial-to-message routine, $\rho=-0.17$ and $\rho_{\delta}=-0.13$: H1 is not met, and 3 of the 5 pairs with $s\geq0.8$ do not transfer. High similarity is therefore not sufficient for transfer.
 
-\textbf{Jitter e realinhamento.} Adicionar jitter no perfilamento \emph{melhora} a transferência entre famílias (por exemplo, de Clang -O1 para GCC -O2 o GE cai de 115 para 26), porque funciona como \textit{data augmentation}. Já realinhar os traços pela correlação com o traço médio piora o resultado, porque não existe uma referência comum quando o código muda.
-
-\textbf{Pré-processamento.} Avaliamos as três técnicas de pré-processamento de Ninan et al.~\cite{ninan2024} (Tabela~\ref{tab:prep}): o módulo da DFT de cada traço, 50 componentes principais (PCA) ajustadas no perfilamento e a normalização dos traços atacados pela média e desvio deles mesmos (MVN), que não usa rótulos. Nenhuma recupera o ataque entre famílias de código. A MVN é a melhor em \texttt{poly\_frommsg}: completa a família \{GCC -O1, -O2, -Os\}, levando os sentidos para GCC -O1 de GE 62--65 para 0,3, o que indica que essa falha era de escala e não de código. Entre famílias, porém, nenhum par chega a GE $<10$. Em \texttt{poly\_tomsg}, as três técnicas pioram a transferência. A DFT piora até na própria configuração, porque descarta a posição das amostras, que no nosso modelo diz qual instrução vazou. O resultado concorda com Ninan et al., em que DFT e PCA quase sempre falharam e a normalização foi a técnica mais útil.
-
-\begin{table}[ht]
+\begin{figure}[ht]
 \centering
-\caption{Pré-processamento no Cortex-M4 (MLP, $\sigma=1$, 3 sementes): GE médio na diagonal e fora dela, e pares fora da diagonal com GE $<10$ (de 90).}
-\label{tab:prep}
-\begin{tabular}{llrrr}
-\toprule
-Alvo & Técnica & Diagonal & Fora & GE $<10$ \\
-\midrule
-\texttt{frommsg} & nenhuma          & 0,0  & 99,9  & 8 \\
-                  & jitter           & 0,6  & 81,7  & 10 \\
-                  & jitter + realinh. & 1,8 & 91,3  & 6 \\
-                  & DFT              & 8,5  & 118,5 & 2 \\
-                  & PCA              & 0,3  & 95,7  & 8 \\
-                  & MVN              & 0,0  & 81,1  & 10 \\
-\texttt{tomsg}   & nenhuma          & 6,2  & 88,6  & 2 \\
-                  & jitter           & 36,7 & 110,6 & 0 \\
-                  & DFT              & 31,7 & 123,4 & 0 \\
-                  & PCA              & 10,7 & 121,8 & 2 \\
-                  & MVN              & 6,3  & 115,8 & 2 \\
-\bottomrule
-\end{tabular}
-\end{table}
+\includegraphics[width=\columnwidth]{figures/fig_h1_similarity.pdf}
+\caption{H1: GE against the similarity of the executed code for the 90 off-diagonal pairs on the Cortex-M4. Dotted line: GE $=10$.}
+\label{fig:h1}
+\end{figure}
 
-\textbf{Ajuste fino.} Em \texttt{poly\_frommsg}, partir do perfil de outra configuração e ajustá-lo com $K$ traços da configuração alvo é muito melhor que treinar do zero com os mesmos $K$ traços (Tabela~\ref{tab:ft}). Com $K=500$, o GE médio cai de 112 para 16 (MLP), e com $K=2000$ todos os pares chegam a GE $\leq 1{,}2$. Em \texttt{poly\_tomsg} o ajuste fino também supera o treino do zero em quase todos os pares, mas não basta: com $K=2000$, o GE médio cai de 58 para 27, e só cerca de um quarto dos pares chega a GE $<10$. O ajuste fino usa um critério de parada análogo ao do treino do zero (\textit{early stopping} em 10\% dos $K$ traços), e a normalização é reajustada nos traços do alvo.
+\subsection{Recovering the attack (RQ4, H3)}
 
-\textbf{Custo.} As técnicas sem custo extra de dados (jitter, realinhamento, DFT e PCA) e a MVN, que só precisa dos traços atacados, sem rótulos, não recuperam o ataque entre famílias de código. O treino misturado exige compilar e perfilar várias configurações e só cobre código já visto. O ajuste fino é o único que recupera o ataque, e exige de 500 a 2000 traços \emph{rotulados} do alvo, justamente o que o ataque perfilado tenta evitar. Por isso o tratamos como referência de custo, e não como uma das técnicas da PP4.
+Table~\ref{tab:pp4} compares the techniques that use no labeled target traces.
 
-\begin{table}[ht]
+\input{tables/tab_pp4}
+
+\paragraph{Mixed training (H3).} Figure~\ref{fig:h3} compares, for each attacked configuration, the profile trained on the other nine with the single-configuration profiles. \textbf{H3 is not met:} the mixed profile beats the best single profile in only 4 of 10 configurations for the message-to-polynomial routine and in none for the other, and no seed reaches the criterion. Separately from the criterion, the mixed profile recovers 6 of 10 configurations of the first routine (GCC \texttt{-O2} and \texttt{-Os} and Clang \texttt{-O1} to \texttt{-Os}, GE at most 1.1), each with a similar configuration in its training set. It does not recover GCC \texttt{-O0} (GE 124.5), \texttt{-O1} (35.0) and \texttt{-O3} (140.4) or Clang \texttt{-O0} (132.5). It beats the mean of the single profiles in 7 configurations for the first routine and 4 for the second, where no configuration reaches GE $<10$. The CNN also recovers the same 6 configurations of the first routine.
+
+\begin{figure}[ht]
 \centering
-\caption{Ajuste fino no Cortex-M4: GE médio do treino do zero com $K$ traços do alvo e do ajuste fino a partir de outra configuração (90 pares), e fração de pares com GE $<10$. Média de 3 sementes.}
-\label{tab:ft}
-\begin{tabular}{llrrrr}
-\toprule
-Alvo & Modelo & $K$ & Do zero & Ajuste fino & GE $<10$ \\
-\midrule
-\texttt{frommsg} & MLP & 100  & 126,3 & 63,6 & 11\% \\
-                  &     & 500  & 112,1 & 15,9 & 27\% \\
-                  &     & 2000 & 5,7   & 0,1  & 100\% \\
-\texttt{frommsg} & CNN & 500  & 123,1 & 19,5 & 28\% \\
-                  &     & 2000 & 1,4   & 0,2  & 100\% \\
-\texttt{tomsg}   & MLP & 500  & 125,4 & 54,1 & 2\% \\
-                  &     & 2000 & 58,3  & 26,7 & 22\% \\
-\texttt{tomsg}   & CNN & 500  & 126,3 & 77,1 & 2\% \\
-                  &     & 2000 & 83,9  & 35,3 & 24\% \\
-\bottomrule
-\end{tabular}
-\end{table}
+\includegraphics[width=\columnwidth]{figures/fig_h3_mixed_training.pdf}
+\caption{H3: GE of the mixed profile, the best single profile and the mean of the single profiles for each attacked configuration on the Cortex-M4.}
+\label{fig:h3}
+\end{figure}
+
+\paragraph{Jitter, realignment and pre-processing.} None of these techniques produces a transfer across compilers. For the message-to-polynomial routine, jitter augmentation lowers the mean off-diagonal GE from 99.9 to 81.7 and adds two GCC pairs, \texttt{-O2}$\to$\texttt{-O1} and \texttt{-Os}$\to$\texttt{-O1} (GE 0.9 and 2.3). The pair Clang \texttt{-O1}$\to$GCC \texttt{-O2} falls from 114.8 to 25.6 but stays above 10. MVN adds the same two pairs (GE 0.253 and 0.249), which may reflect a distribution shift in scale rather than a difference in the code. Realignment to one global reference loses two pairs relative to the baseline, DFT loses six and raises the diagonal GE to 8.5, and PCA changes little. For the polynomial-to-message routine, jitter, DFT, PCA and MVN all raise the mean off-diagonal GE (from 88.6 to between 110.6 and 123.4), and jitter raises the diagonal from 6.2 to 36.7.
+
+\paragraph{Labeled target traces.} Fine-tuning starts from the profile of another configuration and updates it with $K$ labeled target traces (Figure~\ref{fig:finetune}). For the message-to-polynomial routine with the MLP, $K=500$ gives a mean GE of 15.9, against 112.1 when training from scratch, and $K=2\,000$ recovers all 90 pairs (mean GE 0.1), while training from scratch already recovers 8 of the 10 targets (mean GE 5.7). For the polynomial-to-message routine, $K=2\,000$ gives 26.7 against 58.3 and recovers 20 of 90 pairs. With either model and every $K$, fine-tuning beats training from scratch on the same target in at least 88 of 90 pairs.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_finetune.pdf}
+\caption{Mean GE against the number $K$ of labeled target traces (MLP solid, CNN dashed). Training from scratch is averaged over 10 targets and fine-tuning over 90 pairs. Dotted line: GE $=10$.}
+\label{fig:finetune}
+\end{figure}
+
+\paragraph{Robustness.} Table~\ref{tab:robustness} varies noise, jitter and model. The number of transfers stays between 7 and 10 for the message-to-polynomial routine and between 0 and 2 for the other.
+
+\input{tables/tab_robustness}
+
+\subsection{Answers to the research questions}
+
+\begin{itemize}
+\item \textbf{RQ1:} changing the optimization level breaks the attack in most pairs: 32 of 40 for the message-to-polynomial routine and 38 of 40 for the other.
+\item \textbf{RQ2:} changing the compiler at the same level breaks it in all 10 pairs for both routines, but the criterion for a larger effect than a level change is not robustly met (H2 not supported).
+\item \textbf{RQ3:} similarity of the executed code is moderately to strongly related to transfer for the message-to-polynomial routine (H1 met) and weakly for the other (H1 not met).
+\item \textbf{RQ4:} jitter augmentation, realignment and pre-processing add at most two pairs, both within GCC. Mixed training recovers configurations close to those in its training set but does not meet H3. Recovery beyond this needed labeled target traces.
+\end{itemize}
+
+\FloatBarrier
 
 % ---------------------------------------------------------------------------
-\section{Discussão e ameaças à validade}
+\section{Discussion and Threats to Validity}
+\label{sec:discussion}
 
-Para o atacante, os resultados significam que um perfil vale para uma família de código, não para um algoritmo. Sem saber como o alvo foi compilado, ele precisa de um perfil por família ou de traços rotulados do próprio alvo. O ajuste fino reduz bastante esse custo, mas pode não bastar quando o código muda muito, como em \texttt{poly\_tomsg}. Para quem defende, a escolha do compilador não é uma contramedida confiável, porque configurações vizinhas (como GCC -O1, -O2 e -Os) continuam em parte intercambiáveis. As famílias observadas valem para estas duas rotinas, estas versões de compilador e este modelo de vazamento; outras rotinas ou versões podem agrupar as configurações de outra forma.
+For the attacker, the results indicate that a profile is valid for a group of similar binaries, not for a source routine. Without knowing how the target was built, the attacker needs a profile for each group or labeled traces from the target. For the defender, compiler choice should not be treated as a countermeasure: it raises the attacker's cost, since a matching profile or labeled target traces are needed, but it does not prevent the attack. The groups observed here are specific to these two routines, compiler versions and leakage model.
 
-Os traços são simulados. O modelo de Hamming em nível de instrução não captura pipeline, interação entre instruções vizinhas nem filtragem analógica, e uma amostra por instrução é uma resolução idealizada. Por isso, os resultados devem ser lidos como comparações entre configurações, não como número absoluto de traços em um dispositivo real. Ruído, jitter, várias sementes e duas arquiteturas mitigam, mas não eliminam, essa limitação. O x86-64, com SSE e sem modelo validado, é só exploratório.
+\paragraph{Cost of fine-tuning.} Fine-tuning needs labeled traces of the target, that is, control of the inputs on the target device. It is a reference for the cost of recovery and not part of the baseline attacker, who only observes one trace of an unknown build.
+
+\paragraph{Simulated traces.} The instruction-level Hamming model does not capture the pipeline, interactions between neighboring instructions or analog filtering, and one sample per instruction is an idealized resolution. The results are comparisons between configurations, not numbers of traces needed on a real device.
+
+\paragraph{x86-64.} The x86-64 binaries use vector instructions and the leakage model was not validated on this architecture, so those results are exploratory.
+
+\paragraph{Fragility of H2.} For the polynomial-to-message routine, the criterion of H2 is met on the means and in only one of three seeds, and this routine has the larger variation between seeds. The criteria are descriptive, without significance tests, and three seeds vary noise, jitter and initialization but not the messages.
 
 % ---------------------------------------------------------------------------
-\section{Conclusão}
+\section{Conclusion}
+\label{sec:conclusion}
 
-Perfis de DL-SCA contra o ML-KEM não transferem entre compiladores e níveis de otimização, a não ser entre configurações que geram código quase idêntico. Trocar de compilador não degrada consistentemente mais que trocar o nível de otimização (H2 não confirmada). Em \texttt{poly\_frommsg}, a similaridade do código executado prevê boa parte de quando a transferência funciona, mesmo controlando pela distância entre níveis (H1). Treino misturado não resolve código novo (H3 só em parte), e pré-processamento e realinhamento também não. O ajuste fino com traços do alvo ajuda em quase todos os pares: recupera o ataque por completo em uma das rotinas e só em parte na outra. Como trabalhos futuros, ficam repetir o estudo com traços reais, incluir a NTT e outras rotinas do ML-KEM, e avaliar técnicas de adaptação de domínio além da normalização.
+In simulated traces of two Kyber routines, DL-SCA profiles transferred between compilation configurations in few cases, and on the Cortex-M4 never between GCC and Clang. The similarity of the executed code was related to transfer for the message-to-polynomial routine (H1 met) but not for the polynomial-to-message routine. We did not find support for the hypothesis that changing the compiler is worse than changing the optimization level (H2): the criterion failed for one routine and held in only one of three seeds for the other. Mixed training also did not meet its criterion (H3), although it recovered 6 of 10 configurations of one routine. Fine-tuning with target traces recovered all pairs of one routine and part of the other. Future work includes repeating the study with measured traces, including the number-theoretic transform and other routines of ML-KEM, and evaluating domain adaptation techniques.
 
 \IfFileExists{sbc.bst}{\bibliographystyle{sbc}}{\bibliographystyle{plain}}
 \bibliography{../refs/refs}
